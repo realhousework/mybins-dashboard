@@ -293,7 +293,7 @@ function suggested(){
        STATE.shared = { "<runId>": [ { emp:"Ben", veh:"MOE", hours:3|null }, ... ] }
    hours=null means "helping, hours not yet known" (we never invent an allocation).            */
 function sharedMap(){ if(!STATE.shared||typeof STATE.shared!=='object') STATE.shared={}; return STATE.shared; }
-function helpersFor(id){ var m=sharedMap(); return (m[id]&&m[id].length)?m[id]:null; }
+function helpersFor(id){ var m=sharedMap(); return (m[id]&&m[id].length)?m[id]:null; } function allocatedPeople(){ var o={}; STATE.shifts.forEach(function(s){ if(s.who) o[s.who]=1; }); var m=sharedMap(); Object.keys(m).forEach(function(id){ (m[id]||[]).forEach(function(h){ if(h.emp) o[h.emp]=1; }); }); return o; } function crewVehs(){ if(!STATE.crews||typeof STATE.crews!=='object') STATE.crews={}; return STATE.crews; } function crewMembers(veh){ var out=[]; STATE.shifts.forEach(function(s){ if(veh && s.veh===veh && s.who && out.indexOf(s.who)<0) out.push(s.who); }); return out; } function syncCrews(){ var cv=crewVehs(); var m=sharedMap(); Object.keys(m).forEach(function(id){ var nl=(m[id]||[]).filter(function(h){return !h.crew;}); if(nl.length) m[id]=nl; else delete m[id]; }); Object.keys(cv).forEach(function(veh){ if(crewMembers(veh).length<2) delete cv[veh]; }); Object.keys(cv).forEach(function(veh){ var mem=crewMembers(veh); if(mem.length<2) return; var crewRuns={}; STATE.shifts.forEach(function(s){ if(mem.indexOf(s.who)>=0){ (s.runs||[]).forEach(function(id){ crewRuns[id]=s.who; }); } }); Object.keys(crewRuns).forEach(function(id){ var owner=crewRuns[id]; var list=m[id]=m[id]||[]; mem.forEach(function(p){ if(p===owner) return; if(list.some(function(h){return h.emp===p;})) return; list.push({emp:p,veh:veh,hours:null,crew:true}); }); }); }); }
 function leadShiftOf(id){ for(var i=0;i<STATE.shifts.length;i++){ if((STATE.shifts[i].runs||[]).indexOf(id)>=0) return i; } return -1; }
 // People who already touch a run (lead + helpers) — so the "add helper" menu can exclude them.
 function peopleOnRun(id){ var out={}; var li=leadShiftOf(id); if(li>=0&&STATE.shifts[li].who) out[STATE.shifts[li].who]=1; (helpersFor(id)||[]).forEach(function(h){ if(h.emp) out[h.emp]=1; }); return out; }
@@ -445,7 +445,7 @@ function exceptions(){
 }
 function pwToday(){ return (FEED.pw||[]).filter(function(p){return p.date===DATE;}); }
 
-function render(){
+function render(){ syncCrews();
   var due=dueRuns();
   var exc=exceptions(); var excByRun={}; exc.forEach(function(e){ (excByRun[e.runId]=excByRun[e.runId]||[]).push(e); });
   // conflicts: a run genuinely assigned to two lead shifts, a person on two lead shifts, or more
@@ -503,7 +503,7 @@ function render(){
       if(excByRun[id])flagged=true;
       var dup=runCount[id]>1?' <span class="rt rt-CLEAN" style="background:#fde8e4;color:#b4452b">double-assigned ×'+runCount[id]+'</span>':'';
       var hs=helpersFor(id);
-      var leadtag=hs?' <span class="rt rt-OUT" title="you are the lead on this shared run">LEAD</span>':'';
+      var leadtag='';
       var row='<div class="job"><span class="rt rt-'+r.type+'">'+r.type+'</span><span class="rn">'+esc(r.short||r.name)+leadtag+dup+'</span>'+(r.bins?'<span class="rb">'+r.bins+'</span>':'')+'<button class="share" data-share="'+si+'|'+id+'" title="Share this run / add a helper">+ share</button><button class="rmv" data-mv="'+si+'|'+id+'">move ▾</button></div>';
       if(hs){ var chips=hs.map(function(h,hi){
           var vehOpts='<option value="">veh?</option>'+(FEED.vehicles||[]).map(function(v){return '<option'+(v===h.veh?' selected':'')+'>'+esc(v)+'</option>';}).join('');
@@ -512,7 +512,7 @@ function render(){
           return '<span class="hchip" title="Helping '+esc(first(s.who))+' on this run">👥 '+esc(first(h.emp))+
             ' <select class="hv" data-hv="'+id+'|'+hi+'">'+vehOpts+'</select> '+hrsIn+
             (hasH?'<span style="font-size:10px;color:#5b6b60">h</span>':'<span class="tbc">TBC</span>')+
-            ' <button class="hlead" data-hlead="'+id+'|'+hi+'" title="Make '+esc(first(h.emp))+' the lead">↑ lead</button>'+
+            ''+
             '<button class="hx" data-hx="'+id+'|'+hi+'" title="Remove helper">✕</button></span>';
         }).join('');
         row+='<div class="helpers">'+chips+'</div>';
@@ -524,7 +524,7 @@ function render(){
     Object.keys(sm).forEach(function(id){ (sm[id]||[]).forEach(function(h){ if(h.emp!==s.who) return; var r=runById(id); if(!r) return;
       var li=leadShiftOf(id); var leadWho=(li>=0&&STATE.shifts[li].who)?first(STATE.shifts[li].who):'—';
       var hasH=!(h.hours==null||h.hours==='');
-      assistLines+='<div class="assist"><span class="ab">ASSIST</span><span class="an">'+esc(r.short||r.name)+' · lead '+esc(leadWho)+'</span><span class="ah">'+(hasH?esc(h.hours)+'h':'hours TBC')+(h.veh?' · '+esc(h.veh):'')+'</span></div>';
+      assistLines+='<div class="assist"><span class="ab">ASSIST</span><span class="an">'+esc(r.short||r.name)+' · with '+esc(leadWho)+'</span><span class="ah">'+(hasH?esc(h.hours)+'h':'hours TBC')+(h.veh?' · '+esc(h.veh):'')+'</span></div>';
     }); });
     var flLines=(s.runs.filter(function(id){return excByRun[id];}).map(function(id){ var r=runById(id); return excByRun[id].map(function(e){return '<div class="flagline">⚠ <b>'+esc(r.short||r.name)+'</b>: '+esc(e.text)+'</div>';}).join(''); }).join(''));
     var cfLines=conflicts.map(function(c){return '<div class="cfline">⚠ Clash: '+esc(c)+'</div>';}).join('');
@@ -567,7 +567,7 @@ function openMenu(x,y,items){closeMenu();MENU=document.createElement('div');MENU
   MENU.querySelectorAll('[data-act]').forEach(function(d){d.onclick=function(){var a=d.getAttribute('data-act');closeMenu();act(a);};});}
 document.addEventListener('click',function(e){if(MENU&&!MENU.contains(e.target)&&!/rmv|data-mv|data-asg/.test(e.target.className+' '+(e.target.getAttribute&&(e.target.getAttribute('data-mv')||e.target.getAttribute('data-asg'))||'')))closeMenu();});
 
-function act(a){var p=a.split(':');
+function act(a){var p=a.split(':'); if(p[0]==='addemp'){ STATE.shifts.push({veh:'',who:p.slice(1).join(':'),runs:[]}); DIRTY=true; render(); return; }
   if(p[0]==='acc'){var accid=p.slice(1).join(':');var sg=SUGG[accid];if(sg&&sg.who){assignRunTo(accid,sg.who,sg.veh);confirmRunOwner(accid);toast('Assigned to '+first(sg.who));}DIRTY=true;render();return;}
   if(p[0]==='mvShift'){var si=+p[1],id=p[2],to=+p[3];var s=STATE.shifts[si];s.runs=s.runs.filter(function(x){return x!==id;});STATE.shifts[to].runs.push(id);confirmRunOwner(id);}
   else if(p[0]==='mvTray'){var si2=+p[1],id2=p[2];STATE.shifts[si2].runs=STATE.shifts[si2].runs.filter(function(x){return x!==id2;});if(STATE.tray.indexOf(id2)<0)STATE.tray.push(id2);unconfirmRunOwner(id2);}
@@ -582,7 +582,7 @@ function act(a){var p=a.split(':');
       var lv=(lead&&lead.veh)||'';
       // Seat the helper on the lead's vehicle only if it still has room (max 2 per vehicle). If the
       // lead's truck is full, add them to the RUN with no vehicle yet and ask Wes to pick a suitable one.
-      var seat=(lv && vehHasRoom(lv,emp))?lv:'';
+      var ownVeh=(STATE.shifts.filter(function(s){return s.who===emp;})[0]||{}).veh||''; var seat=(ownVeh && vehHasRoom(ownVeh,emp))?ownVeh:((lv && vehHasRoom(lv,emp))?lv:'');
       list.push({emp:emp,veh:seat,hours:null});
       if(!seat) toast(lv?(lv+' already has 2 people — '+first(emp)+' is helping on this run; pick a vehicle for them.'):('Pick a vehicle for '+first(emp)+'.'));
     }}
@@ -613,7 +613,7 @@ function wire(){
   // Changing the VEHICLE teaches only this person's vehicle preference — it does NOT confirm run ownership.
   document.querySelectorAll('.vehsel').forEach(function(sel){sel.onchange=function(){var i=+sel.dataset.veh,v=sel.value,who=STATE.shifts[i].who;
     if(v && !vehHasRoom(v,who)){ toast(v+' already has 2 people — max 2 per vehicle. Pick another vehicle.'); render(); return; }
-    STATE.shifts[i].veh=v;confirmVehPref(who,v);DIRTY=true;render();};});
+    STATE.shifts[i].veh=v;confirmVehPref(who,v); if(v){ var mate=null; STATE.shifts.forEach(function(s,si){ if(si!==i && s.veh===v && s.who && s.who!==who && (s.runs||[]).length) mate=s; }); if(mate && !(STATE.shifts[i].runs||[]).length && confirm(first(mate.who)+' is on '+v+'. Copy '+first(mate.who)+'’s runs so '+first(who)+' works alongside them on '+v+'?')){ crewVehs()[v]=true; syncCrews(); toast(first(who)+' now working with '+first(mate.who)+' on '+v); } } DIRTY=true;render();};});
   document.querySelectorAll('.rx').forEach(function(b){b.onclick=function(){var si=+b.dataset.rm;STATE.shifts[si].runs.forEach(function(id){unconfirmRunOwner(id);if(STATE.tray.indexOf(id)<0)STATE.tray.push(id);});STATE.shifts.splice(si,1);DIRTY=true;render();};});
   document.querySelectorAll('[data-mv]').forEach(function(b){b.onclick=function(e){e.stopPropagation();var pr=b.dataset.mv.split('|'),si=+pr[0],id=pr[1];
     var items=[{hd:'Move run to…'}];STATE.shifts.forEach(function(s,i){if(i!==si)items.push({act:'mvShift:'+si+':'+id+':'+i,label:first(s.who)+(s.veh?' ('+s.veh+')':'')});});items.push({act:'mvTray:'+si+':'+id,label:'↓ Unassigned'});
@@ -641,7 +641,7 @@ function wire(){
   document.querySelectorAll('[data-hv]').forEach(function(sel){sel.onchange=function(){var pr=sel.dataset.hv.split('|');setHelperVeh(pr[0],+pr[1],sel.value);};});
   document.querySelectorAll('[data-hh]').forEach(function(inp){inp.onchange=function(){var pr=inp.dataset.hh.split('|');setHelperHours(pr[0],+pr[1],inp.value);};
     inp.onclick=function(e){e.stopPropagation();};inp.onkeydown=function(e){if(e.key==='Enter'){inp.blur();}};});
-  var ae=$('#addemp');if(ae)ae.onclick=function(){STATE.shifts.push({veh:'',who:(FEED.staff||[''])[0],runs:[]});DIRTY=true;render();};
+  var ae=$('#addemp');if(ae)ae.onclick=function(e){e.stopPropagation();var al=allocatedPeople();var free=(FEED.staff||[]).filter(function(n){return !al[n];});var busy=(FEED.staff||[]).filter(function(n){return al[n];});var items=[];if(free.length){items.push({hd:'Add employee'});free.forEach(function(n){items.push({act:'addemp:'+n,label:n});});}else{items.push({hd:'Everyone is already on today\u2019s roster'});}if(busy.length){items.push({hd:'Already working \u2014 add for another vehicle'});busy.forEach(function(n){items.push({act:'addemp:'+n,label:'\uFF0B '+n});});}openMenu(e.clientX,e.clientY,items);};
 }
 
 // Serialise ONLY the deliberate human decisions. Automatic allocations Wes left untouched are NOT here, so
