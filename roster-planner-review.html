@@ -757,6 +757,7 @@ function suggestedOn(date){
   var tray=due.filter(function(r){return !used[r.id];}).map(function(r){return r.id;});
   return {shifts:shifts,tray:tray,shared:{}};
 }
+function suggSetOn(date){ var t=(FEED.template&&FEED.template[tmplKeyOf(date)])||{}; var s={}; (t.suggestions||[]).forEach(function(x){ if(x&&x.runId&&x.who) s[x.runId]=1; }); return s; }
 function isMoved(r){ return r.type==='IN'||r.type==='OUT'; }
 function isClean(r){ return r.type==='CLEAN'; }
 function runPeople(state,id){ var out=[]; (state.shifts||[]).forEach(function(s){ if((s.runs||[]).indexOf(id)>=0 && s.who && out.indexOf(s.who)<0) out.push(s.who); }); ((state.shared||{})[id]||[]).forEach(function(h){ if(h.emp && out.indexOf(h.emp)<0) out.push(h.emp); }); return out; }
@@ -774,8 +775,10 @@ function workloadOf(state,date){ var out={}, cf=calF();
 function hoursTag(h){ if(h>8.8) return {c:'over',t:'over'}; if(h>=7.2) return {c:'full',t:'full'}; if(h<4.3) return {c:'light',t:'light'}; return {c:'ok',t:'ok'}; }
 function issuesOf(state,date){ var out=[], due=runsOn(date); if(!due.length) return out;
   var placed={}; (state.shifts||[]).forEach(function(s){(s.runs||[]).forEach(function(id){placed[id]=(placed[id]||0)+1;});});
-  var un=due.filter(function(r){return !placed[r.id];});
-  if(un.length) out.push({sev:'r',text:un.length+' job'+(un.length>1?'s':'')+' not allocated ('+un.slice(0,3).map(function(r){return r.short||r.name;}).join(', ')+(un.length>3?'…':'')+')'});
+  var sugg=suggSetOn(date); var un=[], sg=[];
+  due.forEach(function(r){ if(placed[r.id]) return; if(sugg[r.id]) sg.push(r); else un.push(r); });
+  if(un.length) out.push({sev:'r',text:un.length+' job'+(un.length>1?'s':'')+' not allocated, no usual person ('+un.slice(0,3).map(function(r){return r.short||r.name;}).join(', ')+(un.length>3?'…':'')+')'});
+  if(sg.length) out.push({sev:'a',text:sg.length+' suggested job'+(sg.length>1?'s':'')+' not yet accepted — open the day to accept or assign'});
   var dup=Object.keys(placed).filter(function(id){return placed[id]>1;});
   if(dup.length) out.push({sev:'r',text:dup.length+' job'+(dup.length>1?'s':'')+' given to more than one person'});
   var whoC={}; (state.shifts||[]).forEach(function(s){ if(s.who) whoC[s.who]=(whoC[s.who]||0)+1; });
@@ -805,8 +808,9 @@ async function renderWeek(){
   var cards='', wkTotals={};
   wk.days.forEach(function(d,i){
     var rec=recs[i], due=runsOn(d), st=rec.state;
-    var allocated=0; (st.shifts||[]).forEach(function(s){allocated+=(s.runs||[]).length;});
-    var un=Math.max(0,due.length-allocated);
+    var allocated=0, placedW={}; (st.shifts||[]).forEach(function(s){(s.runs||[]).forEach(function(id){allocated++;placedW[id]=1;});});
+    var suggW=suggSetOn(d), suggN=0, un=0;
+    due.forEach(function(r){ if(placedW[r.id]) return; if(suggW[r.id]) suggN++; else un++; });
     var status=dayStatus(d,st,rec.saved), hol=NSW_HOL[d];
     var wk1=workloadOf(st,d); Object.keys(wk1).forEach(function(e){ var a=wkTotals[e]=wkTotals[e]||{hours:0}; a.hours+=wk1[e].hours; });
     var iss=due.length?issuesOf(st,d):[];
@@ -818,7 +822,7 @@ async function renderWeek(){
     }
     var stTag=!due.length?'<span class="st off">non-working</span>':(rec.saved?'<span class="st conf">confirmed v'+rec.version+'</span>':'<span class="st draft">draft from history</span>');
     cards+='<div class="wkcard" data-day="'+d+'"><span class="dd '+status+'"></span><div class="wd">'+esc(dowName(d))+'</div><h4>'+esc(shortDay(d))+'</h4>'+stTag+
-      (due.length?('<ul><li><span class="b">'+(st.shifts||[]).length+'</span> staff · <span class="b">'+due.length+'</span> runs</li><li><span class="b">'+allocated+'</span> allocated'+(un?(' · <span class="b" style="color:#c0392b">'+un+'</span> unassigned'):'')+'</li></ul>'):'')+
+      (due.length?('<ul><li><span class="b">'+(st.shifts||[]).length+'</span> staff · <span class="b">'+due.length+'</span> runs</li><li><span class="b">'+allocated+'</span> allocated'+(suggN?(' · <span class="b" style="color:#8a6d1a">'+suggN+'</span> suggested'):'')+(un?(' · <span class="b" style="color:#c0392b">'+un+'</span> unassigned'):'')+'</li></ul>'):'')+
       issHtml+'</div>';
   });
   var rot=rotationOf(wk.mon)==='W1'?'Week 1':'Week 2';
