@@ -1,7 +1,3 @@
-https://raw.githubusercontent.com/realhousework/mybins-dashboard/main/planner.html
-→ https://raw.githubusercontent.com/realhousework/mybins-dashboard/main/planner.html
-Content-Type: text/plain; charset=utf-8
-
 <!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
 <title>myMowing — Daily Plan</title><style>
 :root{color-scheme:light}*{box-sizing:border-box}
@@ -10,6 +6,9 @@ body{margin:0;background:#f4f6f4;color:#17201a;font:16px/1.5 -apple-system,Blink
 h1{font-size:20px;margin:0}.logo b{color:#2e8b57}
 .muted{color:#5b6b60}.small{font-size:13px}
 .topbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;border-bottom:3px solid #2e8b57;padding-bottom:10px}
+.homebtn{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;font-weight:700;color:#2e8b57;background:#eef3f0;border:1px solid #cfe9d9;border-radius:999px;padding:5px 12px;text-decoration:none;white-space:nowrap;-webkit-tap-highlight-color:transparent}
+.homebtn:hover{background:#e2efe8}
+.hgrp{display:flex;align-items:center;gap:11px;flex-wrap:wrap}
 .who{font-size:12.5px;background:#e7f4ec;color:#0f7a43;border:1px solid #cfe9d9;border-radius:999px;padding:4px 12px;font-weight:700}
 .demobar{background:#8a3ffb;color:#fff;font-weight:800;text-align:center;padding:7px;border-radius:10px;margin:10px 0;font-size:13.5px;letter-spacing:.02em}
 .errbox{background:#fde8e4;border:1px solid #f3c9bf;color:#8a2f1a;border-radius:14px;padding:20px;margin:40px 0;text-align:center}
@@ -165,7 +164,10 @@ dialog .df{padding:12px 18px;display:flex;gap:10px;justify-content:flex-end;bord
 @media(max-width:760px){.vehgrid{grid-template-columns:1fr}.datebar .today{min-width:150px;font-size:17px}.weekcard .jcol{min-width:48px}.weekcard .dcol{min-width:78px}}
 </style></head><body><div class=wrap>
 <div class=topbar>
-  <h1 class=logo>my<b>Mowing</b> · Daily Plan</h1>
+  <div class=hgrp>
+    <a class=homebtn id=opsHub href="https://realhousework.github.io/mybins-dashboard/home.html">‹ Operations Hub</a>
+    <h1 class=logo>my<b>Mowing</b> · Daily Plan</h1>
+  </div>
   <span class=who id=who>…</span>
 </div>
 <div id=demobar></div>
@@ -180,7 +182,7 @@ dialog .df{padding:12px 18px;display:flex;gap:10px;justify-content:flex-end;bord
   <div class=weekhint id=weekHint></div>
   <button class="btn blue ghost" id=openFind style="width:100%;margin-bottom:6px">🔍 Find space for a new job</button>
   <div class=toolrow>
-    <button class="btn ghost" id=openActivity>🗒️ Activity log</button>
+    <button class="btn ghost" id=openActivity title="Activity log — who changed what">🗒️ Activity log</button>
     <a class="btn ghost" id=openStaffLinks href="https://mymowing-runsheet.amos-219.workers.dev/admin" target="_blank" rel="noopener">🔗 Staff runsheet links</a>
   </div>
   <div class=weekgrid id=weekgrid></div>
@@ -932,4 +934,996 @@ function assessDay(d,sc){
   let status=active.length?'g':'n';
   vehs.forEach(a=>{if(a.status!=='n'&&RANK[a.status]>RANK[status])status=a.status;});
   if(unalloc.length)status='r';   // a day with unallocated jobs is never green
-  return {date:d,vehs,active,unalloc,status,conflicts,overAllowance:vehs.some(a=>a.overAllow)
+  return {date:d,vehs,active,unalloc,status,conflicts,overAllowance:vehs.some(a=>a.overAllow),onSiteH:active.reduce((s,j)=>s+(j.est||0),0)/60,_sc:sc};
+}
+function crewConflicts(d,sc){
+  const byEmp={};
+  ALLVEH().forEach(v=>{ crewIntervals(d,v,sc).forEach(c=>{ (byEmp[c.emp]=byEmp[c.emp]||[]).push({v,start:c.start,end:c.end}); }); });
+  const out=[];
+  Object.keys(byEmp).forEach(e=>{ const iv=byEmp[e]; const vehs=[];
+    for(let i=0;i<iv.length;i++)for(let j=i+1;j<iv.length;j++){ if(iv[i].v!==iv[j].v && iv[i].start<iv[j].end && iv[j].start<iv[i].end){ if(vehs.indexOf(iv[i].v)<0)vehs.push(iv[i].v); if(vehs.indexOf(iv[j].v)<0)vehs.push(iv[j].v); } }
+    if(vehs.length)out.push({emp:e,vehs}); });
+  return out;
+}
+function rebalanceSuggestion(d,sc){
+  // Consider every vehicle ACTIVE in this plan (HOPPER/MOE plus any ALPHA/DELTA/Big Bertha Blake has
+  // allocated), not just the two base trucks. Never brings an unused vehicle into the day.
+  const act=activeVEHsc(d,sc);
+  // Jobs are shuffled only between the active MOWING vehicles. Big Bertha is scored (its driving counts)
+  // and its route is optimised elsewhere, but regular jobs are never moved onto/off it — it keeps its
+  // tip-truck rules (tip-only jobs, authorised driver). So the driver restriction can't be broken here.
+  const hasCrew=v=>((sc&&sc.helpers&&sc.helpers[v])||[]).length>0;
+  const sources=act.filter(v=>v!==BB);                 // move work OFF any mowing vehicle (incl an unstaffed one)
+  const dests=act.filter(v=>v!==BB && hasCrew(v));     // ...but only ONTO a vehicle that actually has crew to do it.
+  // A base truck (HOPPER/MOE) with no crew is never a valid destination just because it's a base truck.
+  if(!dests.length)return null;
+  const base=act.map(v=>assessVeh(d,v,sc));
+  // Score a day for the rebalancer: total driving + how balanced the trucks finish + a big weight on
+  // keeping everyone within the 10h allowance. Lower is better. This looks for a genuinely more efficient
+  // day (less driving, better balance, better use of staff) whether or not anyone is near 10h — the 10h
+  // threshold controls WARNINGS, not whether we can suggest improvements.
+  const score=arr=>{ let drive=0,over=0,pastPd=0; const fins=[]; arr.forEach(a=>{ drive+=(a.driveMin||0); if(a.overAllow)over++; pastPd+=(a.pastPlannedMin||0); if(a.finishMin!=null&&a.order.length)fins.push(a.finishMin); });
+    const spread=fins.length>1?(Math.max.apply(null,fins)-Math.min.apply(null,fins)):0;   // finish-time gap across trucks (balance)
+    return over*1e5 + pastPd*40 + drive + spread*0.4; };   // part-day overrun is a strong cost — keep them within planned hours
+  const baseScore=score(base), baseDrive=base.reduce((s,a)=>s+(a.driveMin||0),0), baseOt=Math.max.apply(null,base.map(a=>a.ot||0).concat([0]));
+  let best=null, bestScore=baseScore-6;   // require a meaningful gain, not a 1–2 min shuffle
+  sources.forEach(v=>{ const jobs=jobsForVeh(d,v,sc).filter(j=>!needsBigBertha(j));   // tip jobs stay on Big Bertha
+    jobs.forEach(j=>{ if(j.geo===false)return;
+      dests.forEach(dest=>{ if(dest===v)return;
+        const sc2=JSON.parse(JSON.stringify(sc)); sc2.alloc=sc2.alloc||{}; sc2.alloc[allocKey(j)]=dest; if(sc2.order){act.forEach(x=>delete sc2.order[x]);}
+        const r=act.map(x=>assessVeh(d,x,sc2));
+        // Belt-and-suspenders: never leave jobs on a vehicle that has nobody to do them.
+        if(r.some(a=>a.order.length>0 && a.k===0))return;
+        // Never CREATE a problem: appointment clash, impossible timing, specialist/driver gap, over-seat
+        // (the two-person seat limit and part-day hours are already baked into each vehicle's assessment).
+        // Existing conflicts are still flagged elsewhere — this only governs which moves we propose.
+        if(r.some(a=>a.flags.apptViol.length||a.flags.impossible.length||a.flags.specShort.length||a.flags.driverGap.length||a.flags.overSeat))return;
+        const s=score(r);
+        if(s<bestScore){ bestScore=s; const cDrive=r.reduce((m,a)=>m+(a.driveMin||0),0), cOt=Math.max.apply(null,r.map(a=>a.ot||0).concat([0]));
+          best={job:j,from:v,to:dest,score:s,easedOver:r.filter(a=>a.overAllow).length<base.filter(a=>a.overAllow).length,savedDrive:Math.max(0,Math.round(baseDrive-cDrive)),saved:Math.max(0,Math.round(baseOt-cOt))}; }
+      });
+    });
+  });
+  return best;
+}
+
+/* =================== DATA ASSEMBLY =================== */
+const HAV=(a,b)=>{const R=6371,toR=x=>x*Math.PI/180;const dLat=toR(b[1]-a[1]),dLng=toR(b[0]-a[0]);const s=Math.sin(dLat/2)**2+Math.cos(toR(a[1]))*Math.cos(toR(b[1]))*Math.sin(dLng/2)**2;return 2*R*Math.asin(Math.sqrt(s));};
+function estMatrix(depot,pts){const coords=[depot].concat(pts.map(p=>[p.lng,p.lat]));const dur=coords.map(a=>coords.map(b=>Math.round(HAV(a,b)*1.4/38*3600)));return {ids:pts.map(p=>p.id),dur,estimated:true};}
+function buildDay(date){
+  const inWindow=MOWING.dates&&MOWING.dates.includes(date);
+  let jobs=[], roster={}, availability={}, provisional=false, estimated=false;
+  if(inWindow){
+    jobs=(MOWING.jobs||[]).filter(j=>j.date===date).map(j=>Object.assign({},j,{_status:'confirmed'}));
+    roster=MOWING.roster||{}; availability=MOWING.availability||{};
+  } else {
+    const list=(PROJ&&PROJ.byDate&&PROJ.byDate[date])||[];
+    jobs=list.map(o=>({ id:'R'+o.ruleId, ruleId:o.ruleId, area:o.area, date, address:o.address, service:o.service, est:o.est, skill:o.skill,
+      appt:(PROJ.jobs.find(j=>String(j.ruleId)===String(o.ruleId))||{}).appt||null, lng:o.lng, lat:o.lat, _status:o.status, _review:o.needsReview }));
+    provisional=true;
+  }
+  jobs=jobs.concat((PROPOSED[date]||[]).map(j=>Object.assign({},j)));   // provisional new jobs from Find Capacity (never in Zenkit)
+  jobs.forEach(j=>{ j.geo=(j.lng!=null&&j.lat!=null); });
+  const depot=(MOWING.config&&MOWING.config.depotCoord)||[151.2735,-33.7942];
+  // Real Mapbox matrix: in-window days from MOWING.matrix, future/projected days from PROJ.matrix.
+  const baked=(MOWING.matrix&&MOWING.matrix[date])||(PROJ&&PROJ.matrix&&PROJ.matrix[date])||null;
+  let matrix;
+  if(baked&&baked.dur){matrix=baked;} else {const pts=jobs.filter(j=>j.geo);matrix=pts.length?estMatrix(depot,pts):{ids:[],dur:null};estimated=true;}
+  if(matrix.estimated)estimated=true;
+  const cfg=Object.assign({vehicles:['HOPPER','MOE'],maxHours:10,breakMins:30,startTime:'07:00',seats:{HOPPER:3,MOE:3},depotCoord:depot,returnToDepot:true},MOWING.config||{});
+  // Big Bertha (tip truck) is always an available vehicle option in the planner (no Fleetsu integration).
+  cfg.vehicles=(cfg.vehicles||['HOPPER','MOE']).slice(); ['ALPHA','DELTA','Big Bertha'].forEach(function(v){if(cfg.vehicles.indexOf(v)<0)cfg.vehicles.push(v);});
+  cfg.seats=Object.assign({HOPPER:3,MOE:3,'Big Bertha':3,ALPHA:3,DELTA:3},cfg.seats||{});
+  DATA={ today:MOWING.today, dates:MOWING.dates, jobs, roster, availability, staff:MOWING.staff||{},
+    config:cfg, matrix:{[date]:matrix} };
+  dayMeta[date]={provisional,estimated};
+}
+
+/* =================== STORAGE =================== */
+let PLANS_API=null; // '' = same-origin live API (served behind Cloudflare Access); null = local-only preview/demo
+const Store={
+  async me(){ if(DEMO)return{ok:true,email:'DEMO'}; if(PLANS_API===null)return{ok:true,email:'preview (device)'}; try{const r=await fetch(PLANS_API+'/api/me',{credentials:'include'}); if(!r.ok)return{ok:false,status:r.status}; return await r.json();}catch(e){return{ok:false};} },
+  // LIVE namespace — the production planner reads & writes the live plans + activity tables.
+  async get(date){ if(PLANS_API===null){const s=localStorage.getItem('plan:'+date);return s?JSON.parse(s):{plan:null,version:0};} const r=await fetch(PLANS_API+'/api/plan/'+date,{credentials:'include'});return await r.json(); },
+  async put(date,plan,baseVersion,labels){ if(PLANS_API===null){const v=(baseVersion||0)+1;const rec={plan,version:v,updatedBy:'you (device)',updatedAt:new Date().toISOString()};localStorage.setItem('plan:'+date,JSON.stringify(rec));return Object.assign({ok:true,date},rec);} const r=await fetch(PLANS_API+'/api/plan/'+date,{method:'PUT',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({plan,baseVersion,labels:labels||{}})});return await r.json(); }
+};
+function planSig(sc){return JSON.stringify({a:sc.alloc,h:sc.helpers,o:sc.order,sh:sc.share||{},hd:sc.hold||{},eo:sc.estOverride||{},s:sc.status||'draft'});}
+
+/* =================== RENDER =================== */
+function setDate(date){
+  curDay=date; hoursOpen={};
+  Store.get(date).then(rec=>{
+    PROPOSED[date]=(rec&&rec.plan&&rec.plan._proposed)||PROPOSED[date]||[];
+    buildDay(date);
+    if(rec&&rec.plan){ scenario=migrate(rec.plan); planVersion=rec.version||0; planManifest=rec.plan._manifest||null; }
+    else { scenario=defaultScenario(date); planVersion=0; planManifest=null; }
+    if(pendingAlloc&&pendingAlloc.date===date){ scenario.alloc=scenario.alloc||{}; scenario.alloc[pendingAlloc.key]=pendingAlloc.veh; pendingAlloc=null; }
+    planSavedSig= rec&&rec.plan?planSig(scenario):null;
+    BASELINE_PLAN=JSON.parse(JSON.stringify(scenario)); // snapshot to diff against for the Activity Log
+    render();
+  });
+}
+// Human-readable change list between two scenarios for the Activity Log (addresses from the open day).
+function diffPlans(oldSc,newSc,d){
+  if(!oldSc) return [];
+  const out=[]; const nm=v=>(v===BB?'Big Bertha':v);
+  const jmap={}; jobsOn(d).forEach(j=>{ jmap[allocKey(j)]=((j.address||'').split(',')[0])||allocKey(j); });
+  const names={}; ALLVEH().forEach(v=>{ ((oldSc.helpers&&oldSc.helpers[v])||[]).forEach(h=>names[h.emp]=1); ((newSc.helpers&&newSc.helpers[v])||[]).forEach(h=>names[h.emp]=1); });
+  Object.keys(names).forEach(e=>{ const oV=crewVehOf(oldSc,e), nV=crewVehOf(newSc,e);
+    if(oV==='off'&&nV!=='off') out.push('Added '+e+' to '+nm(nV));
+    else if(oV!=='off'&&nV==='off') out.push('Removed '+e+' from '+nm(oV));
+    else if(oV!==nV) out.push('Moved '+e+' from '+nm(oV)+' to '+nm(nV));
+    else if(nV!=='off'){ const oE=crewEntry(oldSc,e)||{}, nE=crewEntry(newSc,e)||{}; if(oE.start!==nE.start||oE.end!==nE.end||!!oE.part!==!!nE.part) out.push('Changed '+e+'’s hours to '+(nE.start||'?')+'–'+(nE.end||'?')); }
+  });
+  if((oldSc.bbDriver||null)!==(newSc.bbDriver||null)) out.push(newSc.bbDriver?('Set Big Bertha driver to '+newSc.bbDriver):'Cleared the Big Bertha driver');
+  const keys={}; Object.keys(oldSc.alloc||{}).forEach(k=>keys[k]=1); Object.keys(newSc.alloc||{}).forEach(k=>keys[k]=1);
+  Object.keys(keys).forEach(k=>{ const oV=(oldSc.alloc||{})[k]||null, nV=(newSc.alloc||{})[k]||null; if(oV===nV)return; const addr=jmap[k]||'a job';
+    if(!oV&&nV) out.push('Allocated '+addr+' to '+nm(nV));
+    else if(oV&&!nV) out.push('Took '+addr+' off '+nm(oV));
+    else out.push('Moved '+addr+' from '+nm(oV)+' to '+nm(nV)); });
+  return out;
+}
+function migrate(p){ const sc={alloc:p.alloc||{},helpers:p.helpers||{},order:p.order||{},share:p.share||{},hold:p.hold||{},estOverride:p.estOverride||{},status:p.status||'draft',bbDriver:p.bbDriver||null}; ALLVEH().forEach(v=>{sc.helpers[v]=sc.helpers[v]||[];});
+  // Drop any shared-job entries that point at a vehicle/job no longer present, so a stale share can't
+  // resurrect work. A plan saved before sharing existed simply has share={} and loads exactly as before.
+  Object.keys(sc.share).forEach(k=>{ const list=(sc.share[k]||[]).filter(x=>x&&x.veh); if(list.length>1){sc.share[k]=list;} else { delete sc.share[k]; if(list[0])sc.alloc[k]=sc.alloc[k]||list[0].veh; } });
+  return sc; }
+/* ============ ROUTING / MAPBOX HEALTH ============
+   Make missing geocodes and missing driving times visible. A stop with no location contributes its
+   on-site time but NO driving — so finish times look earlier than reality. We never present that as
+   precise: we flag it, name the likely cause (Mapbox over its limit), and say it self-corrects on refresh. */
+function routingStatus(){
+  const rh=MOWING.config&&MOWING.config.routingHealth;
+  const jobs=MOWING.jobs||[];
+  const unverified=jobs.filter(j=>j.geo===null).length;   // API error / couldn't verify
+  const notFound=jobs.filter(j=>j.geo===false).length;    // tried, not found
+  const mx=MOWING.matrix||{}; const mUnavail=Object.keys(mx).filter(d=>mx[d]&&mx[d].reason==='matrix-unavailable').length;
+  const overLimit = rh?!!rh.overLimit : (unverified>0||mUnavail>0);
+  return {unverified,notFound,mUnavail,overLimit};
+}
+function renderRouteWarn(){
+  const box=$('routeWarn'); if(!box)return;
+  if(DEMO){box.innerHTML='';return;}
+  const s=routingStatus();
+  if(!s.unverified && !s.mUnavail){ box.innerHTML=''; return; }
+  const bits=[];
+  if(s.unverified)bits.push('<b>'+s.unverified+'</b> address'+(s.unverified>1?'es':'')+' couldn’t be located');
+  if(s.mUnavail)bits.push('<b>'+s.mUnavail+'</b> day'+(s.mUnavail>1?'s have':' has')+' no driving times');
+  const cause=s.overLimit?'Mapbox is over its usage limit':'the mapping service didn’t respond';
+  box.innerHTML='<div style="background:#fdecea;border:1px solid #e2b4ab;border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:13px">⚠️ Routing is incomplete — '+cause+'. '+bits.join(' and ')+'. Those stops’ <b>driving time isn’t counted</b>, so finish times on affected days are optimistic. This self-corrects once Mapbox is restored and the feed refreshes.</div>';
+}
+function dayMissingLoc(d){ return activeJobs(d).filter(j=>j.geo===null||j.geo===false).length; }
+function render(){
+  if(LOADERR){ renderError(); return; }
+  $('demobar').innerHTML=DEMO?'<div class=demobar>🧪 DEMO DATA — these are not real jobs</div>':'';
+  const date=curDay, meta=dayMeta[date]||{};
+  $('todayLbl').textContent=fmtLong(date);
+  $('datePick').value=date; $('rot').textContent=rotLabel(date);
+  const eb=$('estb'); if(meta.provisional){eb.className='estbadge proj';eb.textContent='PROJECTED';}else{eb.className='estbadge conf';eb.textContent='CONFIRMED';}
+  const day=assessDay(date,scenario);
+  renderRouteWarn();
+  renderChanges(date); renderStaffReq(date); renderVerdict(day,meta); renderProposed(date); renderPool(date,day); renderCleared(date); renderReminders(date); renderEmployees(date,day);
+  const dirty=planSig(scenario)!==planSavedSig;
+  $('saveBtn').textContent=dirty||planSavedSig==null?'💾 Save plan':'✓ Saved'; $('saveBtn').disabled=!(dirty||planSavedSig==null)&&planSavedSig!=null?true:false;
+  const miss=dayMissingLoc(date);
+  $('foot').innerHTML=(miss?'<span style="color:#b4452b">⚠️ <b>'+miss+'</b> stop'+(miss>1?'s':'')+' on this day couldn’t be located — their driving time isn’t counted, so the finish times may be earlier than reality.</span><br>':'')+
+    (meta.estimated?'Driving times are <b>estimated</b> from distances (no live traffic for this day). ':'')+
+    (meta.provisional?'This day is <b>projected</b> from each job’s real repeat schedule — staff it here when you’re ready to plan it.':'')+
+    (PLANS_API||DEMO?'':' · Preview: plans save to this device only until the shared login is set up.');
+}
+function renderError(){
+  $('demobar').innerHTML='';
+  $('main').innerHTML='<div class=errbox><h2>⚠️ Couldn’t load the live schedule</h2><p>The job data didn’t load — no sample data is shown instead.</p>'+(LOADERR_MSG?'<p class=small style="opacity:.8">Reason: '+esc(LOADERR_MSG)+'</p>':'')+'<button class="btn" style="flex:none" onclick="location.reload()">Try again</button></div>';
+}
+function renderChanges(date){
+  const box=$('changebar');
+  if(planManifest==null){box.innerHTML='';return;}
+  const cur=new Set(activeJobs(date).map(allocKey));
+  const was=new Set(planManifest);
+  const added=[...cur].filter(k=>!was.has(k));
+  const gone=[...was].filter(k=>!cur.has(k));
+  let msgs=[];
+  if(added.length)msgs.push('<b>'+added.length+'</b> new job(s) since you saved — in “Jobs to allocate” below.');
+  if(gone.length)msgs.push('<b>'+gone.length+'</b> job(s) you had are no longer due this day.');
+  box.innerHTML=msgs.length?'<div class=changebar>🔄 Zenkit changed since you saved: '+msgs.join(' ')+'</div>':'';
+}
+function renderStaffReq(date){
+  const box=$('staffreq'); if(!box)return;
+  const req=requiredStaffing(date); const assigned=assignedCount(scenario);
+  if(!req.jobs){box.innerHTML='';return;}
+  const need='needs ~<b>'+req.employees+'</b> staff, <b>'+req.trucks+'</b> truck'+(req.trucks>1?'s':'')+(req.specialists?', <b>'+req.specialists+'</b> specialist'+(req.specialists>1?'s':''):'')+(req.estHours?', ~<b>'+r1(req.estHours)+'h</b>/truck':'');
+  let bg,bd,msg;
+  if(assigned===0){ bg='#fff6e5';bd='#e8cf8f'; msg='No staff assigned yet — this day '+need+'. Pick who works below.'; }
+  else if(assigned<req.employees){ bg='#fff6e5';bd='#e8cf8f'; msg='You’ve assigned <b>'+assigned+'</b> of the ~'+req.employees+' this day needs ('+need+').'; }
+  else { bg='#eef7f0';bd='#bfe0cd'; msg='You’ve assigned <b>'+assigned+'</b> — meets the ~'+req.employees+' needed. This day '+need+'.'; }
+  // Over the 10-hour planning allowance → a gentle amber note. Not "heavy"/"overloaded", and never a block.
+  const allow = req.overAllowance ? '<div style="margin-top:6px;color:#8a6d1a">⏱ Over our usual '+MAXH()+'-hour planning allowance — review workload.</div>' : '';
+  const unc=uncertainOn(date).length;
+  const prov= unc?'<div style="margin-top:6px;color:#8a6d1a">⚑ <b>Provisional</b> — '+unc+' job'+(unc>1?'s':'')+' couldn’t be confirmed as done or still‑due (see “Done / not due” below). The staffing may change once resolved.</div>':'';
+  const bb=req.bigBertha?'<div style="margin-top:6px;color:#7a5a1e">🚛 Includes <b>Big Bertha</b> (tip truck) for '+tipReqJobs(date).length+' job'+(tipReqJobs(date).length>1?'s':'')+' — needs <b>'+req.bigBertha.staff+'</b> on it, ~'+r1(req.bigBertha.estHours)+'h.</div>':'';
+  box.innerHTML='<div style="background:'+bg+';border:1px solid '+bd+';border-radius:10px;padding:9px 12px;margin-bottom:10px;font-size:13px">👷 '+msg+bb+prov+allow+'</div>';
+}
+function renderVerdict(day,meta){
+  let cls,ic,head,items=[];
+  if(!day.active.length){cls='n';ic='🗓';head='No jobs due this day.';}
+  else if(day.unalloc.length){cls='r';ic='⛔';head=day.unalloc.length+' job'+(day.unalloc.length>1?'s':'')+' still need a truck.';items=['Assign them below (or tap “Auto-allocate”), then this will update.'];}
+  else {
+    const probs=[]; day.vehs.forEach(a=>{ if(a.status==='r'||a.status==='a') a.reasons.forEach(r=>probs.push((a.v)+': '+r)); });
+    day.conflicts.forEach(c=>probs.push(esc(c.emp)+' is on both trucks at once.'));
+    const miss=dayMissingLoc(curDay);
+    if(miss)probs.unshift('<b>'+miss+'</b> stop'+(miss>1?'s':'')+' couldn’t be located — their driving isn’t counted, so the finish may be earlier than reality.');
+    if(day.status==='g'&&miss){cls='a';ic='⚠️';head='Looks OK, but travel is incomplete:';items=probs;}
+    else if(day.status==='g'){cls='g';ic='✅';head=meta.estimated?'This day should work (driving estimated).':'This day works.';}
+    else if(day.status==='a'){cls='a';ic='⚠️';head='This day works, but check these:';items=probs;}
+    else {cls='r';ic='⛔';head='This day won’t work as planned:';items=probs;}
+  }
+  $('verdict').className='verdict '+cls;
+  $('verdict').innerHTML='<div class=ic>'+ic+'</div><div><div>'+head+'</div>'+(items.length?'<ul>'+items.slice(0,6).map(i=>'<li>'+i+'</li>').join('')+'</ul>':'')+'</div>';
+}
+function renderPool(date,day){
+  const box=$('pool');
+  const partial=partlyUnalloc(date,scenario);
+  if(!day.unalloc.length && !partial.length){box.innerHTML='';return;}
+  let h='<div class="card need"><div class="sechead need"><span>Jobs to allocate ('+day.unalloc.length+')</span>'+(day.unalloc.length?'<button class=linkbtn id=autoAlloc>Auto-allocate (suggestion)</button>':'')+'</div>';
+  if(!day.unalloc.length) h+='<div class="small muted" style="padding:2px 0 6px">All jobs are on a truck. '+(partial.length?'Some have unallocated minutes — see below.':'')+'</div>';
+  day.unalloc.forEach(j=>{
+    const est=(j._status==='estimated')?'<span class=estdot>projected</span>':''; const nomap=!j.geo?'<span class=nomap>no map location</span>':'';
+    const donem=isCompleted(j)?'<span style="color:#2f8f46;font-weight:600;font-size:11px;margin-left:6px">&#10003; done</span>':'';
+    const tipTag=needsBigBertha(j)?'<span class=appt style="background:#f0e6d2;color:#7a5a1e">🚛 tip truck</span>':'';
+    const assignB=activeVEH(date).map(vv=>'<button class="'+(vv==='HOPPER'?'toH':vv==='MOE'?'toM':'')+'" data-assign="'+esc(vv)+'" data-key="'+esc(allocKey(j))+'">→ '+(vv===BB?'Bertha':vv)+'</button>').join('');
+    const je=jobEst(scenario,j); const isTemp=(j.est==null&&je!=null); const noEst=(je==null);
+    const planInput=(noEst||isTemp)?'<div class=shrow><span class=lbl style="min-width:0">Planning time:</span><input class=shmins type=number min=0 step=5 placeholder="min" value="'+(je!=null?je:'')+'" data-estov="'+esc(allocKey(j))+'"> min <span class=small muted>(temporary — not saved to Zenkit)</span></div>':'';
+    h+='<div class=jrow><div class=jmain><div class=jaddr>'+esc(j.address||'(no address)')+'<span class="sk '+(j.skill||'Unknown')+'">'+(j.skill||'?')+'</span>'+(j.appt?'<span class=appt>⏰'+apptLabel(normAppt(j.appt))+'</span>':'')+est+nomap+donem+tipTag+'</div><div class=jsvc>'+esc(j.service||'')+(je!=null?' · '+je+' min'+(isTemp?' (temp)':''):' · <span style=color:#b4452b>no time estimate</span>')+'</div>'+planInput+'</div>'+
+      '<div class=assignbtns>'+assignB+
+      '<button class=linkbtn style="font-size:11px;opacity:.65" data-tiptoggle="'+esc(tipKey(j))+'" title="This job needs the tip truck (Big Bertha)">'+(needsBigBertha(j)?'🚛 tip ✓':'🚛 tip?')+'</button>'+
+      '<button class=linkbtn style="font-size:11px;opacity:.65" data-tonote="'+esc(classKey(j))+'" title="This is a note/reminder, not a job">not a job?</button>'+
+      '<button class=linkbtn style="font-size:11px;opacity:.65" data-markdone="'+esc(occKey(j))+'" title="Already done / not needed this day">already done?</button></div></div>';
+  });
+  // Jobs that are partly on trucks but have left-over minutes (from trimming a crew's share) — shown so no
+  // work is lost. Re-add by increasing a crew's minutes on that job's card.
+  if(partial.length){
+    h+='<div class="sechead need" style="margin-top:8px"><span>Unallocated minutes ('+partial.length+')</span></div>';
+    partial.forEach(j=>{ const rem=Math.round(unallocMins(scenario,j)); const vs=vehiclesForJob(scenario,j).join(', ');
+      h+='<div class=jrow><div class=jmain><div class=jaddr>'+esc(j.address||'(no address)')+'<span class=rembadge>'+rem+' of '+(j.est||0)+' min unallocated</span></div><div class=jsvc>'+esc(j.service||'')+' · on '+esc(vs)+' — edit the split on their card to re-add these minutes.</div></div></div>';
+    });
+  }
+  h+='</div>'; box.innerHTML=h;
+}
+function renderReminders(date){
+  const box=$('reminders'); const rem=remindersOn(date);
+  if(!rem.length){box.innerHTML='';return;}
+  let h='<div class="card"><div class="sechead"><span>📌 Notes &amp; reminders ('+rem.length+')</span><span class=small muted>not counted as jobs</span></div>';
+  rem.forEach(j=>{
+    const unsure=(!CLASSIFY[classKey(j)]&&autoKind(j)==='uncertain');
+    const txt=esc(j.service||j.title||'')||'<span class=small muted>(no detail)</span>';
+    h+='<div class=jrow><div class=jmain><div class=jaddr>'+esc(j.address||'(no title)')+(unsure?'<span class=estdot style="background:#e6a700;color:#3a2d00"> is this a job?</span>':'')+'</div><div class=jsvc>'+txt+'</div></div>'+
+       '<div class=assignbtns><button class=linkbtn data-tojob="'+esc(classKey(j))+'" title="Treat this as a real job">✓ it’s a job</button></div></div>';
+  });
+  h+='</div>'; box.innerHTML=h;
+}
+function fmtShort(d){ const t=new Date(d+'T12:00:00'); return DOW[t.getDay()].slice(0,3)+' '+t.getDate()+' '+t.toLocaleDateString('en-AU',{month:'short'}); }
+function renderCleared(date){
+  const box=$('cleared'); const cl=clearedOn(date);
+  if(!cl.length){box.innerHTML='';return;}
+  let h='<div class="card"><div class="sechead"><span>✓ Done / not due this day ('+cl.length+')</span><span class=small muted>not counted in the workload</span></div>';
+  cl.forEach(j=>{
+    const info=doneInfo(j);
+    let tag;
+    if(info.uncertain) tag='<span class=estdot style="background:#e6a700;color:#3a2d00">needs review</span>';
+    else if(info.serviced) tag='<span class=estdot style="background:#e3eee6;color:#1f6b38">done '+fmtShort(info.serviced)+'</span>';
+    else if(info.oneOff) tag='<span class=estdot style="background:#e3eee6;color:#1f6b38">completed</span>';
+    else tag='<span class=estdot style="background:#e3eee6;color:#1f6b38">cleared</span>';
+    const nd=info.nextDue?'<span class=small muted> · next due '+fmtShort(info.nextDue)+'</span>':(info.oneOff?'':'<span class=small muted> · no next date</span>');
+    h+='<div class=jrow><div class=jmain><div class=jaddr>'+esc(j.address||'(no address)')+tag+'</div><div class=jsvc>'+esc(j.service||'')+nd+'</div></div>'+
+       '<div class=assignbtns><button class=linkbtn style="font-size:11px" data-stilldue="'+esc(occKey(j))+'" title="This visit still needs doing on this day">↩ still needs doing</button></div></div>';
+  });
+  h+='</div>'; box.innerHTML=h;
+}
+function renderProposed(date){
+  const box=$('proposedNote'); const list=PROPOSED[date]||[];
+  if(!list.length){box.innerHTML='';return;}
+  let h='<div class=card style="border:2px solid #8a3ffb;background:#f7f2ff"><div class=sechead style="color:#6b2fb3">🆕 Proposed new job'+(list.length>1?'s':'')+' — NOT booked in Zenkit</div>'+
+    '<div class="small" style="color:#6b2fb3;margin-bottom:6px">Found by “Find space”. It stays saved in this plan so you don’t lose it — but it is <b>not</b> a real booking until you add it in Zenkit yourself.</div>';
+  list.forEach(j=>{ h+='<div class=jrow><div class=jmain><div class=jaddr>'+esc(j.address)+'<span class="sk '+(j.skill||'Unknown')+'">'+(j.skill||'?')+'</span></div><div class=jsvc>'+esc(j.service||'')+(j.est!=null?' · '+j.est+' min':'')+'</div></div><button class=mvb style="color:#b4452b;border-color:#f3c9bf" data-rmprop="'+esc(j.id)+'">Remove</button></div>'; });
+  h+='</div>'; box.innerHTML=h;
+}
+function removeProposed(id){ const list=PROPOSED[curDay]||[]; const j=list.find(x=>x.id===id); PROPOSED[curDay]=list.filter(x=>x.id!==id); if(j&&scenario.alloc)delete scenario.alloc[allocKey(j)]; render(); }
+const STAFF_ORDER=['Blake','Julen','Ben','Ryan','Hugh'];
+function bbElig(s){ return (typeof s.bbDriver==='boolean')?s.bbDriver:(DEFAULT_BB_DRIVERS.indexOf(s.name)>=0); }
+function staffRowsHTML(){
+  const btn=(name,attr,on,label,col)=>'<button data-staff="'+esc(name)+'" data-attr="'+attr+'" style="padding:3px 9px;border-radius:6px;cursor:pointer;border:1px solid '+(on?col:'#ccc')+';background:'+(on?col+'22':'#fff')+';color:'+(on?col:'#777')+'">'+label+'</button>';
+  return STAFF.map(s=>'<div style="display:flex;align-items:center;gap:6px;padding:7px 0;border-bottom:1px solid #eee;flex-wrap:wrap">'+
+      '<b style="flex:1;min-width:110px">'+esc(s.name)+(s.id?'':' <span class=small style="color:#b4452b" title="not matched to a Deputy ID">⚠ no ID</span>')+'</b>'+
+      btn(s.name,'specialist',!!s.specialist,'Specialist','#7a53b3')+
+      btn(s.name,'driver',s.driver!==false,'Driver','#2e8b57')+
+      btn(s.name,'bbDriver',bbElig(s),'🚛 Bertha','#8a6a2e')+
+      btn(s.name,'active',s.active!==false,s.active!==false?'Active':'Inactive','#b4452b')+
+    '</div>').join('');
+}
+// Deputy employees not already on the roster (by ID), for the Add dropdown.
+function deputyAddable(){ const have=new Set((STAFF||[]).map(s=>s.id).filter(x=>x!=null)); return DEPUTY_STAFF.filter(e=>e.active!==false && !have.has(e.id)); }
+function openStaffManager(){
+  $('dlgH').textContent='Manage staff';
+  const add=deputyAddable();
+  const picker = add.length
+    ? '<select id=deputyPick style="flex:1;padding:7px;border:1px solid #ccc;border-radius:6px;font:inherit">'+add.map(e=>'<option value="'+e.id+'">'+esc(e.name)+(e.aliases&&e.aliases.length?' ('+esc(e.aliases[0])+')':'')+'</option>').join('')+'</select><button class=btn id=addStaffBtn style="flex:none;padding:7px 14px">Add</button>'
+    : '<div class="small muted">Everyone from the Deputy directory is already on the list.</div>';
+  const srcLine = DEPUTY_SRC==='live' ? '— auto-updated from Deputy'
+                : DEPUTY_SRC==='cached' ? '— last retrieved copy (Deputy not reachable right now)'
+                : '— using the built-in core list; the full directory loads once the daily sync has run';
+  const upd = DEPUTY_UPDATED ? ' <span class="small muted">· directory updated '+fmtDirUpdated(DEPUTY_UPDATED)+'</span>' : '';
+  $('dlgB').innerHTML='<div class="small muted" style="margin-bottom:6px">Staff come from our <b>Deputy directory</b> (shared with myBins) '+srcLine+'.'+upd+' Pick who works and set their skills — Specialist, Driver (utes), 🚛 Bertha (authorised to drive the tip truck). Changes are shared and saved for everyone.</div>'+
+    '<div id=staffRows>'+staffRowsHTML()+'</div>'+
+    '<div style="display:flex;gap:6px;margin-top:10px;align-items:center"><span class="small muted" style="flex:none">Add from Deputy:</span>'+picker+'</div>';
+  const Y=$('dlgYes'),N=$('dlgNo'); Y.hidden=true; N.textContent='Done'; N.onclick=()=>{$('dlg').close();}; $('dlg').showModal();
+}
+function refreshStaffDlg(){ const r=$('staffRows'); if(r)r.innerHTML=staffRowsHTML(); }
+function toggleStaffAttr(name,attr){ const s=staffRec(name); if(!s)return; if(attr==='specialist')s.specialist=!s.specialist; else if(attr==='driver')s.driver=(s.driver===false); else if(attr==='bbDriver')s.bbDriver=!bbElig(s); else if(attr==='active')s.active=(s.active===false); REQ_CACHE={}; saveStaff(); refreshStaffDlg(); if(typeof VIEW!=='undefined'&&VIEW==='day')render(); }
+// Add an employee strictly from the Deputy directory (by ID). No free-text names.
+function addStaffFromDeputy(){ const sel=$('deputyPick'); if(!sel||!sel.value){toast('Pick an employee from Deputy');return;} const e=deputyById(Number(sel.value)); if(!e){toast('Unknown employee');return;} if(STAFF.some(s=>s.id===e.id)){toast('Already on the list');return;} STAFF.push({id:e.id,name:e.name,specialist:false,driver:true,active:true,start:'07:00',end:'15:30'}); REQ_CACHE={}; saveStaff(); openStaffManager(); if(typeof VIEW!=='undefined'&&VIEW==='day')render(); }
+function renderCrew(date){
+  const names=staffNames();
+  const ordered=STAFF_ORDER.filter(n=>names.includes(n)).concat(names.filter(n=>!STAFF_ORDER.includes(n)));
+  const req=requiredStaffing(date);
+  let h='<div class=card><div class=sechead><span>Who’s working</span><button class=linkbtn id=mgStaff>Manage staff</button></div>';
+  h+='<div class="small muted" style="margin-bottom:8px">Pick who works and which truck. This day needs about <b>'+req.employees+'</b> '+(req.employees===1?'person':'people')+' across <b>'+req.trucks+'</b> truck'+(req.trucks>1?'s':'')+'.</div>';
+  ordered.forEach(emp=>{
+    const v=crewVehOf(scenario,emp); const ent=crewEntry(scenario,emp); const spec=isSpec(emp);
+    const hrs=ent?(ent.start+'–'+ent.end):''; const part=ent&&ent.part;
+    h+='<div class=crewrow><div class="ava '+(v==='off'?'off':'')+' '+(spec?'spec':'')+'">'+ini(emp)+'</div>'+
+       '<div class=cname>'+esc(emp)+(spec?' <span class=t>specialist</span>':'')+'</div>'+
+       '<div class=seg>'+
+         activeVEH(date).map(vv=>'<button class="'+vehClass(vv)+' '+(v===vv?'on '+vehClass(vv):'')+'" data-crew="'+esc(emp)+'" data-v="'+esc(vv)+'">'+(vv===BB?'🚛 Bertha':vv)+'</button>').join('')+
+         '<button class="'+(v==='off'?'on off':'')+'" data-crew="'+esc(emp)+'" data-v=off>Off</button>'+
+       '</div>';
+    if(v!=='off'){
+      h+='<div class=hours><span class=muted>Hours:</span><div class=seg>'+
+         '<button class="'+(!part?'on H':'')+'" data-full="'+esc(emp)+'">Full day</button>'+
+         '<button class="'+(part?'on H':'')+'" data-part="'+esc(emp)+'">Part day</button></div>';
+      if(part) h+='<input type=time value="'+(ent.start)+'" data-hrs="'+esc(emp)+'" data-se=start> – <input type=time value="'+(ent.end)+'" data-hrs="'+esc(emp)+'" data-se=end>';
+      else h+='<span class=muted>'+hrs+'</span>';
+      h+='</div>';
+    }
+    h+='</div>';
+  });
+  if(addVehList(date).length){ h+='<div class="small muted" style="margin-top:10px;padding-top:8px;border-top:1px solid #eee">Need another vehicle? '+addVehList(date).map(function(v){return '<button class=linkbtn data-addveh="'+esc(v)+'" style="margin-left:4px">+ '+(v===BB?'\ud83d\ude9b Big Bertha':v)+'</button>';}).join(' ')+'</div>'; } h+='</div>'; $('crewCard').innerHTML=h;
+}
+function renderVehicles(date,day){
+  let h='';
+  const show=cardVEH(date);
+  day.vehs.filter(a=>show.indexOf(a.v)>=0).forEach(a=>{
+    const vClass=vehClass(a.v); const others=activeVEH(date).filter(x=>x!==a.v);
+    // Employee-led card: each crew member (max 2) headlined with avatar, name, their hours and role.
+    const crewArr=(scenario.helpers&&scenario.helpers[a.v])||[];
+    const crew=crewArr.length
+      ? crewArr.map(ce=>{ const emp=ce.emp,spec=isSpec(emp),isBBd=(a.v===BB&&bbDriverOf(scenario)===emp);
+          return '<div class=crewrow style="padding:5px 0"><div class="ava '+(spec?'spec':'')+'">'+ini(emp)+'</div>'+
+            '<div class=cname>'+esc(emp)+(spec?' <span class=t>specialist</span>':'')+(isBBd?' <span class=t style="background:#f0e6d2;color:#7a5a1e">driver</span>':'')+'</div>'+
+            '<span class=muted style="font-size:13px">'+(ce.part?'part · ':'')+esc(ce.start)+'–'+esc(ce.end)+'</span>'+
+            '<button data-crew="'+esc(emp)+'" data-v=off title="take off this crew" style="border:1px solid #e3e8e4;background:#fff;border-radius:6px;cursor:pointer;color:#8a988f;margin-left:4px">✕</button></div>'; }).join('')
+      : '<div class=crewline><span class=muted>no crew yet — assign people in “Who’s working”.</span></div>';
+    const fin=a.finishMin!=null?fmtClock(a.finishMin):'—';
+    const drv=a.driveComplete?r1(a.driveH)+'h':(a.driveMin?'~'+fmtDur(a.driveMin):'—');
+    const work=r1(a.onSiteH)+'h';
+    const vname=a.v===BB?'🚛 Big Bertha <span class=small style="font-weight:400;opacity:.7">tip truck</span>':a.v;
+    h+='<div class="veh '+vClass+'" data-veh="'+esc(a.v)+'" ondragover="event.preventDefault();this.classList.add(\'dragover\')" ondragleave="this.classList.remove(\'dragover\')">'+
+      '<h3><span class="light '+a.status+'"></span>'+vname+'</h3>'+crew+
+      '<div class=vstat><span><span class=k>Finish</span><b>'+fin+'</b></span><span><span class=k>Driving</span><b>'+drv+'</b></span><span><span class=k>On-site</span><b>'+work+'</b></span></div>';
+    // Big Bertha: an authorised driver must be chosen from the crew. Non-authorised people can be on
+    // the crew as helpers but are never offered as the driver.
+    if(a.v===BB){ const auth=bbAuthCrew(scenario), cur=bbDriverOf(scenario);
+      h+='<div style="font-size:13px;margin:0 0 9px">🚚 <b>Driver:</b> ';
+      if(auth.length){ h+='<select data-bbdriver style="padding:4px 7px;border:1px solid #cfe0d6;border-radius:6px;font:inherit;font-size:13px"><option value="">— choose —</option>'+auth.map(n=>'<option'+(n===cur?' selected':'')+'>'+esc(n)+'</option>').join('')+'</select>'; }
+      if(!cur){ h+=' <span style="color:#b4452b;font-weight:700">'+(auth.length?'⛔ not set':'⛔ no authorised driver on the crew — only '+DEFAULT_BB_DRIVERS.join(' or ')+' can drive Bertha')+'</span>'; }
+      else { h+=' <span style="color:#1a7a43">✓ '+esc(cur)+'</span>'; }
+      h+='</div>';
+    }
+    const ord=a.order;
+    if(ord.length>=2){ h+='<button class=mvb style="margin:0 0 8px;color:#2e8b57;border-color:#bfe0cd" data-optveh="'+esc(a.v)+'" title="Re-order the stops for the shortest day, keeping appointment times">🧭 Optimise route</button>'; }
+    if(!ord.length){ h+='<div class="small muted" style="padding:8px 0">No jobs on this '+(a.v===BB?'truck':'truck')+' yet.</div>'; }
+    ord.forEach((j,i)=>{
+      const estDot=(j._status==='estimated')?'<span class=estdot>projected</span>':''; const nomap=!j.geo?'<span class=nomap>no map location</span>':''; const newTag=j._proposed?'<span class=appt style="background:#eae0ff;color:#6b2fb3">NEW</span>':'';
+      const tipTag=needsBigBertha(j)?'<span class=appt style="background:#f0e6d2;color:#7a5a1e">🚛 tip truck</span>':'';
+      h+='<div class=jrow draggable=true data-key="'+esc(allocKey(j))+'" ondragstart="dragStart(event)"><div class=jnum>'+(i+1)+'</div>'+
+        '<div class=jmain><div class=jaddr>'+esc(j.address||'(no address)')+'<span class="sk '+(j.skill||'Unknown')+'">'+(j.skill||'?')+'</span>'+(j.appt?'<span class=appt>⏰'+apptLabel(normAppt(j.appt))+'</span>':'')+estDot+nomap+newTag+tipTag+'</div>'+
+        '<div class=jsvc>'+esc(j.service||'')+(j.est!=null?' · '+j.est+' min':' · <span style=color:#b4452b>no time</span>')+'</div></div>'+
+        '<div class=jbtns><button class=ob data-ord=up data-v="'+esc(a.v)+'" data-key="'+esc(jobKey(j))+'" '+(i===0?'disabled':'')+'>▲</button>'+
+          '<button class=ob data-ord=down data-v="'+esc(a.v)+'" data-key="'+esc(jobKey(j))+'" '+(i===ord.length-1?'disabled':'')+'>▼</button>'+
+          others.map(o=>'<button class="mvb '+(o==='HOPPER'?'toH':'')+'" data-move="'+esc(o)+'" data-key="'+esc(allocKey(j))+'">→ '+(o===BB?'Bertha':o)+'</button>').join('')+'</div></div>';
+    });
+    if(a.reasons.length&&a.status!=='n'){ h+='<div class='+(a.status==='r'?'vwarn':'vok')+'>'+a.reasons.map(r=>'<div>'+(a.status==='r'?'⛔ ':'⚠️ ')+r+'</div>').join('')+'</div>'; }
+    else if(a.status==='g'&&ord.length){ h+='<div class=vok>✅ Fits the day'+(a.buffer?' with '+fmtDur(a.buffer)+' to spare':'')+'.</div>'; }
+    h+='</div>';
+  });
+  $('vehs').innerHTML=h;
+}
+
+/* =================== EMPLOYEE-FIRST DAILY ALLOCATION ===================
+   Mirrors the myBins roster planner: one card per person, their vehicle selectable at the top, their jobs
+   listed underneath, with Move and + Share controls and their individual hours. The vehicle's route is
+   shown on the first crew member's card (the "lead"); a second person on the same vehicle gets their own
+   card that points at the lead (they share the route). Jobs are never duplicated. */
+function vehLead(sc,v){ const c=(sc.helpers&&sc.helpers[v])||[]; return c.length?c[0].emp:null; }
+function empHoursOf(a,emp){ const e=((a&&a.empHours)||[]).find(x=>x.emp===emp); return e?e.h:null; }
+function renderEmployees(date,day){
+  $('crewCard').innerHTML='';   // the crew picker now lives inside each employee card
+  const assess={}; day.vehs.forEach(a=>assess[a.v]=a);
+  const AV=activeVEH(date);
+  const vehSel=(emp,cur)=>'<div class=seg>'+AV.map(vv=>'<button class="'+vehClass(vv)+' '+(cur===vv?'on '+vehClass(vv):'')+'" data-crew="'+esc(emp)+'" data-v="'+esc(vv)+'" title="'+(vv===BB?'Big Bertha':vv)+'">'+(vv===BB?'🚛 Bertha':vv)+'</button>').join('')+'<button class="no '+(cur==='none'?'on no':'')+'" data-crew="'+esc(emp)+'" data-v=none title="Keep on the day but no vehicle yet">No vehicle</button></div>';
+  let h='<div class=sechead><span>👷 Team — one card per person</span></div>';
+  const names=staffNames();
+  const ordered=STAFF_ORDER.filter(n=>names.includes(n)).concat(names.filter(n=>!STAFF_ORDER.includes(n)));
+  const working=ordered.filter(e=>crewVehOf(scenario,e)!=='off');
+  const bench=ordered.filter(e=>crewVehOf(scenario,e)==='off');
+  h+='<div class=vehgridWrap><div class="vehgrid" id=__empgrid>'; // grid wrapper handled by #vehs class below
+  if(!working.length){ h+='<div class="card" style="text-align:center;color:#5b6b60;padding:16px;grid-column:1/-1">No one is on the day yet. Put someone on a vehicle below to start building the day.</div>'; }
+  working.forEach(emp=>{
+    const v=crewVehOf(scenario,emp); const a=assess[v]||{}; const ent=crewEntry(scenario,emp);
+    const spec=isSpec(emp); const isBBd=(v===BB&&bbDriverOf(scenario)===emp);
+    const lead=vehLead(scenario,v); const isLead=(lead===emp);
+    const myH=(v==='none')?null:empHoursOf(a,emp);
+    const hChip=myH!=null?'<span class="ehrs'+(myH>MAXH()+1e-6?' over':'')+'">'+r1(myH)+'h</span>':'';
+    h+='<div class="empcard '+(v==='none'?'off':vehClass(v))+'">';
+    // header: avatar, name, hours chip, remove
+    h+='<div class=emphd><div class="ava '+(spec?'spec':'')+'">'+ini(emp)+'</div><div class=cname>'+esc(emp)+(spec?' <span class=t>specialist</span>':'')+(isBBd?' <span class=t style="background:#f0e6d2;color:#7a5a1e">Bertha driver</span>':'')+'</div>'+hChip+'<button class=empremove data-removeemp="'+esc(emp)+'" title="Take '+esc(emp)+' off the day">✕ Remove</button></div>';
+    // vehicle selector
+    h+='<div class=ctrlrow><span class=lbl>Vehicle</span>'+vehSel(emp,v)+'</div>';
+    // hours
+    h+='<div class=hoursctl><span class=lbl>Hours</span><div class=seg>'+
+       '<button class="'+(!(ent&&ent.part)?'on H':'')+'" data-full="'+esc(emp)+'">Full day</button>'+
+       '<button class="'+((ent&&ent.part)?'on H':'')+'" data-part="'+esc(emp)+'">Part day</button></div>';
+    if(ent&&ent.part) h+='<input type=time value="'+esc(ent.start)+'" data-hrs="'+esc(emp)+'" data-se=start> – <input type=time value="'+esc(ent.end)+'" data-hrs="'+esc(emp)+'" data-se=end> <span class=small muted>planned</span>';
+    else if(ent) h+='<span class=muted>from '+esc(ent.start)+' · up to '+MAXH()+'h</span>';
+    h+='</div>';
+    // Must finish by — the only HARD availability cap. Planned hours above are flexible (amber if over).
+    if(ent){ const mb=ent.mustBy;
+      h+='<div class=hoursctl style="margin-top:4px"><span class=lbl>Must finish by</span>'+
+         (mb? '<input type=time value="'+esc(mb)+'" data-mustby="'+esc(emp)+'"><button class=linkbtn data-mustbyclear="'+esc(emp)+'" style="margin-left:6px">clear</button> <span class=small style="color:#b4452b;font-weight:700">hard limit</span>'
+            : '<button class=linkbtn data-mustbyset="'+esc(emp)+'">+ add a hard finish time</button> <span class=small muted>only if they genuinely must leave</span>')+'</div>';
+    }
+    if(v==='none'){
+      h+='<div class=novehwarn>⚠ Needs a vehicle — pick one above to put '+esc(emp)+'’s jobs on a truck.</div>';
+      const held=holdOf(scenario,emp)||[];
+      if(held.length){ held.forEach(k=>{ const j=activeJobs(date).find(x=>allocKey(x)===k); if(!j)return;
+        h+='<div class=holdjob><div class=jnum>•</div><div class=jmain><div class=jaddr>'+esc(j.address||'(no address)')+'</div><div class=jsvc>'+esc(j.service||'')+(j.est!=null?' · '+j.est+' min':'')+'</div></div><button class=unassignb data-unassignhold="'+esc(emp)+'|'+esc(k)+'" title="Return to Unallocated">✕ Unassign</button></div>'; }); }
+      else h+='<div class="small muted" style="padding:6px 0">No jobs waiting — give '+esc(emp)+' a vehicle, then allocate jobs.</div>';
+    } else if(isLead){
+      const fin=a.finishMin!=null?fmtClock(a.finishMin):'—';
+      const drvH=a.driveComplete?r1(a.driveH)+'h':(a.driveMin?'~'+fmtDur(a.driveMin):'—');
+      const work=r1(a.onSiteH||0)+'h';
+      h+='<div class=vstat><span><span class=k>Vehicle</span><b>'+(v===BB?'🚛 Big Bertha':v)+'</b></span><span><span class=k>Finish</span><b>'+fin+'</b></span><span><span class=k>Driving</span><b>'+drvH+'</b></span><span><span class=k>On-site</span><b>'+work+'</b></span></div>';
+      if(v===BB){ const auth=bbAuthCrew(scenario), cur=bbDriverOf(scenario);
+        h+='<div style="font-size:13.5px;margin:0 0 9px">🚚 <b>Driver:</b> ';
+        if(auth.length) h+='<select data-bbdriver style="padding:5px 9px;border:1px solid #cfe0d6;border-radius:8px;font:inherit;font-size:13.5px"><option value="">— choose —</option>'+auth.map(n=>'<option'+(n===cur?' selected':'')+'>'+esc(n)+'</option>').join('')+'</select>';
+        if(!cur) h+=' <span style="color:#b4452b;font-weight:700">⛔ '+(auth.length?'not set':'only '+DEFAULT_BB_DRIVERS.join(' or ')+' can drive Bertha')+'</span>'; else h+=' <span style="color:#1a7a43">✓ '+esc(cur)+'</span>';
+        h+='</div>';
+      }
+      const ord=a.order||[];
+      if(ord.length>=2) h+='<button class=mvb style="margin:0 0 10px;color:#2e8b57;border-color:#bfe0cd" data-optveh="'+esc(v)+'" title="Re-order the stops for the shortest day, keeping real appointment times">🧭 Optimise route</button>';
+      if(!ord.length) h+='<div class="small muted" style="padding:6px 0">No jobs on this vehicle yet — assign from “Jobs to allocate” above, or share one in.</div>';
+      const others=AV.filter(x=>x!==v);
+      ord.forEach((j,i)=>{ h+=jobRowHTML(date,j,i,v,ord.length,others,a); });
+      if(a.reasons&&a.reasons.length&&a.status!=='n') h+='<div class='+(a.status==='r'?'vwarn':'vok')+'>'+a.reasons.map(r=>'<div>'+(a.status==='r'?'⛔ ':'⚠️ ')+r+'</div>').join('')+'</div>';
+      else if(a.status==='g'&&ord.length) h+='<div class=vok>✅ Fits the day'+(a.buffer?' with '+fmtDur(a.buffer)+' to spare':'')+'.</div>';
+    } else {
+      h+='<div class=cocrew>🤝 Co-crew on '+(v===BB?'Big Bertha':esc(v))+' with <b>'+esc(lead||'—')+'</b> — same route and jobs (listed on '+esc(lead||'the lead')+'’s card).</div>';
+    }
+    h+='</div>';
+  });
+  h+='</div></div>';
+  // "Not on the day" roster — Manage staff lives here, right where people are added/removed from the day.
+  h+='<div class=benchhd style="display:flex;align-items:center;justify-content:space-between"><span>Not on the day'+(bench.length?' ('+bench.length+')':'')+'</span><button class=linkbtn id=mgStaff>Manage staff</button></div>';
+  if(bench.length){
+    h+='<div class="card" style="padding:10px 14px">';
+    bench.forEach(emp=>{ const spec=isSpec(emp);
+      h+='<div class=crewrow><div class="ava off '+(spec?'spec':'')+'">'+ini(emp)+'</div><div class=cname>'+esc(emp)+(spec?' <span class=t>specialist</span>':'')+'</div>'+
+        '<div class=seg>'+AV.map(vv=>'<button class="'+vehClass(vv)+'" data-crew="'+esc(emp)+'" data-v="'+esc(vv)+'">'+(vv===BB?'🚛 Bertha':vv)+'</button>').join('')+'</div></div>';
+    });
+    h+='</div>';
+  } else {
+    h+='<div class="small muted" style="padding:2px 2px 4px">Everyone on the roster is on the day. Use <b>Manage staff</b> to add someone from the directory or change roles.</div>';
+  }
+  if(addVehList(date).length){ h+='<div class="small muted" style="margin-top:10px">Need another vehicle? '+addVehList(date).map(function(v){return '<button class=linkbtn data-addveh="'+esc(v)+'" style="margin-left:4px">+ '+(v===BB?'🚛 Big Bertha':v)+'</button>';}).join(' ')+'</div>'; }
+  $('vehs').innerHTML=h;
+}
+function jobRowHTML(date,j,i,v,n,others,a){
+  const estDot=(j._status==='estimated')?'<span class=estdot>projected</span>':''; const nomap=!j.geo?'<span class=nomap>no map location</span>':''; const newTag=j._proposed?'<span class=appt style="background:#eae0ff;color:#6b2fb3">NEW</span>':'';
+  const tipTag=needsBigBertha(j)?'<span class=appt style="background:#f0e6d2;color:#7a5a1e">🚛 tip truck</span>':'';
+  const shared=isShared(scenario,j); const mine=effEst(scenario,j,v); const rem=unallocMins(scenario,j);
+  const je=jobEst(scenario,j); const isTemp=(j.est==null && je!=null); const noEst=(je==null);
+  let h='<div class=jrow draggable=true data-key="'+esc(allocKey(j))+'" ondragstart="dragStart(event)"><div class=jnum>'+(i+1)+'</div>'+
+    '<div class=jmain><div class=jaddr>'+esc(j.address||'(no address)')+'<span class="sk '+(j.skill||'Unknown')+'">'+(j.skill||'?')+'</span>'+(j.appt?'<span class=appt>⏰'+apptLabel(normAppt(j.appt))+'</span>':'')+(shared?'<span class=shbadge>⇄ shared</span>':'')+(rem>0?'<span class=rembadge>'+Math.round(rem)+' min unallocated</span>':'')+(noEst?'<span class=rembadge style="color:#b4452b;background:#fbeeea;border-color:#e9d7d2">no time estimate</span>':'')+estDot+nomap+newTag+tipTag+'</div>'+
+    '<div class=jsvc>'+esc(j.service||'')+(je!=null?' · '+je+' min total'+(isTemp?' (temp)':''):'')+(shared?' · <b>'+Math.round(mine)+' min here</b>':'')+'</div>';
+  if(noEst||isTemp) h+='<div class=shrow><span class=lbl style="min-width:0">Planning time:</span><input class=shmins type=number min=0 step=5 placeholder="min" value="'+(je!=null?je:'')+'" data-estov="'+esc(allocKey(j))+'"> min <span class=small muted>(temporary — not saved to Zenkit)</span></div>';
+  if(shared){
+    const vlist=vehiclesForJob(scenario,j);
+    h+='<div class=shrow><span class=lbl style="min-width:0">Split:</span>'+vlist.map(vv=>{ const m=effEst(scenario,j,vv); return '<span class=shpair>'+esc(vv===BB?'Bertha':vv)+' <input class=shmins type=number min=0 step=5 value="'+Math.round(m)+'" data-shmins="'+esc(allocKey(j))+'|'+esc(vv)+'"> min <button class="unassignb" style="padding:1px 7px" data-unshare="'+esc(allocKey(j))+'|'+esc(vv)+'" title="remove '+esc(vv)+' from this job">✕</button></span>'; }).join('')+'</div>';
+  }
+  h+='</div><div class=jbtns><button class=ob data-ord=up data-v="'+esc(v)+'" data-key="'+esc(jobKey(j))+'" '+(i===0?'disabled':'')+'>▲</button>'+
+    '<button class=ob data-ord=down data-v="'+esc(v)+'" data-key="'+esc(jobKey(j))+'" '+(i===n-1?'disabled':'')+'>▼</button>'+
+    others.map(o=>'<button class="mvb '+(o==='HOPPER'?'toH':'')+'" data-move="'+esc(o)+'" data-key="'+esc(allocKey(j))+'" title="Move to '+esc(o)+'">→ '+(o===BB?'Bertha':o)+'</button>').join('')+
+    '<button class="share" data-sharejob="'+esc(allocKey(j))+'" title="Also give this job to another vehicle and split the work">+ Share</button>'+
+    '<button class="unassignb" data-unassignjob="'+esc(allocKey(j))+'|'+esc(v)+'" title="Take this job off '+esc(v)+' (back to Unallocated if no one else has it)">✕ Unassign</button></div></div>';
+  return h;
+}
+
+/* =================== WEEKLY OVERVIEW =================== */
+function addDays(iso,n){const d=new Date(iso+'T12:00:00');d.setDate(d.getDate()+n);return d.toISOString().slice(0,10);}
+function weekMonday(iso){const t=new Date(iso+'T12:00:00');const dow=t.getDay();return addDays(iso,(dow===0?-6:1-dow));}
+function weekDates(mon){return [0,1,2,3,4].map(i=>addDays(mon,i));}
+function todayISO(){return (MOWING&&MOWING.today)||new Date().toISOString().slice(0,10);}
+// Activity log — recent recorded changes for the visible week, in Sydney time, newest first.
+async function openActivity(){
+  $('dlgH').textContent='Activity log';
+  $('dlgB').innerHTML='<div class="small muted">Loading…</div>';
+  const Y=$('dlgYes'),N=$('dlgNo'); Y.hidden=true; N.textContent='Close'; N.onclick=()=>{$('dlg').close();}; $('dlg').showModal();
+  if(PLANS_API===null){ $('dlgB').innerHTML='<div class="small muted">The activity log appears once the shared login is set up (not in preview).</div>'; return; }
+  const dates=weekDates(weekAnchor||weekMonday(todayISO())); let data;
+  try{ const r=await fetch(PLANS_API+'/api/activity?from='+dates[0]+'&to='+dates[4],{credentials:'include'}); data=await r.json(); }catch(e){ data={ok:false}; }
+  if(data&&data.error==='not-authorised'){ $('dlgB').innerHTML='<div class="small muted">You’re not authorised to view the activity log. Ask Amos to add you to the activity viewers.</div>'; return; }
+  if(!data||!data.ok){ $('dlgB').innerHTML='<div class="small" style="color:#b4452b">Couldn’t load the activity log.</div>'; return; }
+  const items=data.activity||[];
+  if(!items.length){ $('dlgB').innerHTML='<div class="small muted">No changes recorded for this week yet. Changes show here automatically after someone saves a day.</div>'; return; }
+  const fmt=iso=>{ try{ return new Date(iso).toLocaleString('en-AU',{timeZone:'Australia/Sydney',weekday:'short',day:'numeric',month:'short',hour:'numeric',minute:'2-digit',hour12:true}); }catch(e){ return iso; } };
+  const who=e=>String(e||'').split('@')[0];
+  $('dlgB').innerHTML='<div style="max-height:60vh;overflow:auto">'+items.map(it=>{
+    const dd=new Date(it.date+'T12:00:00').toLocaleDateString('en-AU',{weekday:'long',day:'numeric',month:'short'});
+    return '<div style="padding:9px 0;border-bottom:1px solid #eef2ef">'+
+      '<div style="font-size:12px;color:#5b6b60"><b style="color:#17201a">'+esc(dd)+'</b> · '+esc(fmt(it.at))+' · <b>'+esc(who(it.by))+'</b></div>'+
+      '<ul style="margin:4px 0 0;padding-left:18px;font-size:13px">'+(it.changes||[]).map(c=>'<li>'+esc(c)+'</li>').join('')+'</ul></div>';
+  }).join('')+'</div>';
+}
+function showWeek(){ VIEW='week'; $('dayView').hidden=true; $('findView').hidden=true; $('weekView').hidden=false; if(!weekAnchor)weekAnchor=weekMonday(curDay||todayISO()); renderWeek(); }
+function showDay(date){ VIEW='day'; $('weekView').hidden=true; $('findView').hidden=true; $('dayView').hidden=false; setDate(date); }
+function weekShift(n){ const t=todayISO(); const minMon=weekMonday(t); const maxMon=addDays(weekMonday(t),84); const cand=addDays(weekAnchor,n*7); if(cand<minMon||cand>maxMon)return; weekAnchor=cand; renderWeek(); }
+async function renderWeek(){
+  if(LOADERR){renderError();return;}
+  $('demobar').innerHTML=DEMO?'<div class=demobar>🧪 DEMO DATA — these are not real jobs</div>':'';
+  renderRouteWarn();
+  const mon=weekAnchor, dates=weekDates(mon);
+  const t=new Date(mon+'T12:00:00'),f=new Date(dates[4]+'T12:00:00');
+  $('weekTitle').textContent='Week of '+t.getDate()+' '+t.toLocaleDateString('en-AU',{month:'short'})+' – '+f.getDate()+' '+f.toLocaleDateString('en-AU',{month:'short'});
+  $('weekHint').textContent=rotLabel(mon)+' · tap a day to plan it';
+  const today=todayISO();
+  $('wprev').disabled = mon<=weekMonday(today);
+  $('wnext').disabled = mon>=addDays(weekMonday(today),84);
+  // load saved plans for the 5 days, then compute synchronously (no DATA race)
+  const saved=await Promise.all(dates.map(d=>Store.get(d).catch(()=>({plan:null}))));
+  let html='';
+  dates.forEach((d,i)=>{ html+=weekCard(d,saved[i]); });
+  $('weekgrid').innerHTML=html;
+  $('weekfoot').innerHTML='Each day shows the staffing it needs from the workload. “Ready” means you’ve assigned enough staff and every job is on a truck. Amber means a day still needs staffing or more people.';
+}
+// Weekly Overview hours: from a SAVED scenario, the hours each employee and each vehicle is needed.
+// Employee hours = the UNION of their intervals across vehicles (never double-counted); vehicle hours
+// = the span its crew is on it. If only a duration is known with no confirmed window, show "Times TBC".
+function _merge(iv){ iv=iv.slice().sort((a,b)=>a.s-b.s); const out=[]; iv.forEach(x=>{ const l=out[out.length-1]; if(l&&x.s<=l.e)l.e=Math.max(l.e,x.e); else out.push({s:x.s,e:x.e}); }); return out; }
+function _hrs(mins){ return Math.round(mins/6)/10; }
+function weekHoursHTML(d,sc){
+  const byEmp={}, byVeh={};
+  ALLVEH().forEach(v=>{ ((sc.helpers&&sc.helpers[v])||[]).forEach(h=>{ if(!h.emp)return; const s=parseHM(h.start), e=parseHM(h.end);
+    (byEmp[h.emp]=byEmp[h.emp]||[]).push({s,e}); (byVeh[v]=byVeh[v]||[]).push({s,e}); }); });
+  const emps=Object.keys(byEmp); if(!emps.length) return '';
+  const empTxt=emps.map(n=>{ const iv=byEmp[n], okT=iv.every(x=>x.s!=null&&x.e!=null&&x.e>x.s);
+    if(!okT) return '<b>'+esc(n)+'</b> <span class=muted>Times&nbsp;TBC</span>';
+    const m=_merge(iv), mins=m.reduce((a,x)=>a+(x.e-x.s),0), s=m[0].s, e=m[m.length-1].e;
+    return '<b>'+esc(n)+'</b> '+_hrs(mins)+'h <span class=muted>('+fmtClock(s)+'–'+fmtClock(e)+')</span>'; }).join(', ');
+  const vehTxt=Object.keys(byVeh).map(v=>{ const iv=byVeh[v], okT=iv.every(x=>x.s!=null&&x.e!=null&&x.e>x.s), nm=(v===BB?'Big Bertha':v);
+    if(!okT) return '<b>'+esc(nm)+'</b> <span class=muted>Times&nbsp;TBC</span>';
+    const s=Math.min.apply(null,iv.map(x=>x.s)), e=Math.max.apply(null,iv.map(x=>x.e));
+    return '<b>'+esc(nm)+'</b> '+_hrs(e-s)+'h <span class=muted>('+fmtClock(s)+'–'+fmtClock(e)+')</span>'; }).join(', ');
+  return '<div style="font-size:12px;color:#3a4a40;margin-top:5px;line-height:1.55;border-top:1px dashed #e3eae5;padding-top:5px">'+
+    '<div>👷 '+empTxt+'</div>'+(vehTxt?'<div>🚚 '+vehTxt+'</div>':'')+'</div>';
+}
+function weekCard(d,rec){
+  buildDay(d);
+  const hasPlan=!!(rec&&rec.plan);
+  const sc=hasPlan?migrate(rec.plan):defaultScenario(d);
+  const active=activeJobs(d), jobs=active.length;
+  const t=new Date(d+'T12:00:00'); const dname=DOW[t.getDay()].slice(0,3), ddate=t.getDate()+' '+t.toLocaleDateString('en-AU',{month:'short'});
+  if(!jobs){ return '<div class="weekcard n"><div class=dcol><div class=dname>'+dname+'</div><div class=ddate>'+ddate+'</div></div><div class=jcol><div class=jnum>0</div><div class=jlbl>jobs</div></div><div class=scol><div class="wready n">No jobs</div></div></div>'; }
+  // What the workload needs (before anyone is rostered)
+  const req=requiredStaffing(d);
+  const assigned=assignedCount(sc);
+  const saved=!!(rec&&rec.plan);
+  // Over the 10h/person allowance — from the saved plan if there is one, else the workload estimate.
+  const overAllow = (assigned>0) ? assessDay(d,sc).overAllowance : !!req.overAllowance;
+  const reqTxt='needs ~'+req.employees+' staff · '+req.trucks+' truck'+(req.trucks>1?'s':'')+(req.specialists?' · '+req.specialists+' spec':'')+(overAllow?' · review workload':'');
+  let cls,label;
+  if(assigned===0){
+    // Nobody rostered yet — show the requirement, never "ready"
+    cls='a'; label='Needs staffing (~'+req.employees+')';
+  } else {
+    const day=assessDay(d,sc); const unalloc=day.unalloc.length;
+    if(unalloc>0){cls='o';label=unalloc+' job'+(unalloc>1?'s':'')+' to allocate';}
+    else if(assigned<req.employees){cls='a';label='Understaffed ('+assigned+'/'+req.employees+')';}
+    else if(day.status==='r'){cls='r';label='Needs attention';}
+    else if(day.status==='a'){cls='a';label='Check this day';}
+    else {cls='g';label='Ready';}
+  }
+  // Never show a day as Ready/green while important travel info is missing (unlocated stops).
+  const miss=dayMissingLoc(d);
+  if(miss && cls==='g'){ cls='a'; label='Check — '+miss+' stop'+(miss>1?'s':'')+' not located'; }
+  // Unconfirmed occurrences make the workload (and staffing) provisional — never show a confident green.
+  const unc=uncertainOn(d).length, cleared=clearedOn(d).length;
+  if(unc && cls==='g'){ cls='a'; label='Review — '+unc+' unconfirmed'; }
+  let tags='';
+  if(saved&&assigned>0)tags+='<span class="wtag prov">saved</span>';
+  if(overAllow)tags+='<span class="wtag busy">review workload</span>';
+  if(miss)tags+='<span class="wtag busy">travel incomplete</span>';
+  if(unc)tags+='<span class="wtag busy">provisional</span>';
+  const estH=req.estHours?' · ~'+r1(req.estHours)+'h/truck':'';
+  const sub=reqTxt+estH+(assigned?' · '+assigned+' assigned':'')+(cleared?' · '+cleared+' done':'');
+  return '<div class="weekcard '+cls+'" data-day="'+d+'"><div class=dcol><div class=dname>'+dname+'</div><div class=ddate>'+ddate+'</div></div>'+
+    '<div class=jcol><div class=jnum>'+jobs+'</div><div class=jlbl>jobs</div></div>'+
+    '<div class=scol><div class="wready '+cls+'">'+label+'</div><div class=wsub>'+sub+'</div>'+(tags?'<div style="margin-top:2px">'+tags+'</div>':'')+((saved&&assigned>0)?weekHoursHTML(d,sc):'')+'</div>'+
+    '<div class=arrow>›</div></div>';
+}
+
+/* =================== ACTIONS =================== */
+function assign(key,veh){ scenario.alloc=scenario.alloc||{}; scenario.alloc[key]=veh; if(scenario.order)VEH().forEach(v=>{if(scenario.order[v])scenario.order[v]=scenario.order[v].filter(k=>true);}); render(); }
+function reorder(v,key,dir){
+  const ord=effectiveOrder(curDay,v,scenario).map(jobKey);
+  const i=ord.indexOf(key); if(i<0)return; const j=dir==='up'?i-1:i+1; if(j<0||j>=ord.length)return;
+  ord.splice(j,0,ord.splice(i,1)[0]); scenario.order=scenario.order||{}; scenario.order[v]=ord; render();
+}
+function autoAllocate(){
+  const map=regionVehMap(curDay,scenario);
+  unallocated(curDay,scenario).forEach(j=>{ scenario.alloc[allocKey(j)]= needsBigBertha(j)?BB:(map[j.area]||'HOPPER'); });
+  render(); toast('Suggested — review each truck, then Save');
+}
+function dragStart(e){ e.dataTransfer.setData('text/plain', e.currentTarget.dataset.key); e.dataTransfer.effectAllowed='move'; }
+document.addEventListener('drop',e=>{ const veh=e.target.closest&&e.target.closest('[data-veh]'); if(!veh)return; e.preventDefault(); veh.classList.remove('dragover'); const key=e.dataTransfer.getData('text/plain'); if(key)assign(key,veh.dataset.veh); });
+
+function manifestNow(){ return activeJobs(curDay).map(allocKey); }
+async function savePlan(){
+  const plan=JSON.parse(JSON.stringify(scenario)); plan._manifest=manifestNow(); plan._proposed=PROPOSED[curDay]||[];
+  // Address labels for the jobs on this day (display only). The WORKER decides what actually changed
+  // by comparing the previously saved plan with this one — it does not trust a browser-sent change list.
+  const labels={}; jobsOn(curDay).forEach(j=>{ labels[allocKey(j)]=((j.address||'').split(',')[0])||allocKey(j); });
+  const res=await Store.put(curDay,plan,planVersion,labels);
+  if(res&&res.ok){ planVersion=res.version; planManifest=plan._manifest; planSavedSig=planSig(scenario); BASELINE_PLAN=JSON.parse(JSON.stringify(scenario)); toast('Saved'+(res.updatedBy&&PLANS_API?' — last by '+res.updatedBy:'')); render(); }
+  else if(res&&res.error==='conflict'){
+    confirmDlg('Someone else saved this day','Another manager saved this day after you opened it. Reload theirs (your unsaved changes are lost), or overwrite with yours.',
+      'Reload theirs',()=>setDate(curDay),'Overwrite',async()=>{planVersion=res.currentVersion;await savePlan();});
+  } else toast('Could not save'+(res&&res.error?': '+res.error:''));
+}
+function suggestPlan(){
+  if(unallocated(curDay,scenario).length){ toast('Allocate the remaining jobs first, then I can tidy the plan.'); return; }
+  const before=assessDay(curDay,scenario);
+  const sc2=JSON.parse(JSON.stringify(scenario));
+  // Optimise the stop order of EVERY vehicle active in this plan (HOPPER/MOE and any ALPHA/DELTA/Big
+  // Bertha Blake has allocated), not just the base trucks.
+  activeVEHsc(curDay,sc2).forEach(v=>{ const o=optimiseOrder(curDay,v,sc2); sc2.order=sc2.order||{}; sc2.order[v]=o.order.map(jobKey); });
+  const reb=rebalanceSuggestion(curDay,sc2);
+  if(reb){ sc2.alloc[allocKey(reb.job)]=reb.to; activeVEHsc(curDay,sc2).forEach(v=>{ const o=optimiseOrder(curDay,v,sc2); sc2.order[v]=o.order.map(jobKey); }); }
+  if(planSig(sc2)===planSig(scenario)){ toast('Your plan is already the best I can find.'); return; }
+  const after=assessDay(curDay,sc2);
+  const bFin=Math.max.apply(null,before.vehs.filter(a=>a.finishMin!=null).map(a=>a.finishMin).concat([0]));
+  const aFin=Math.max.apply(null,after.vehs.filter(a=>a.finishMin!=null).map(a=>a.finishMin).concat([0]));
+  let msg='I found a tidier plan:\n\n';
+  if(reb){ const why = reb.easedOver ? 'keeps everyone within the 10h allowance' : reb.savedDrive>0 ? 'saves ~'+fmtDur(reb.savedDrive)+' driving' : 'better balances the two trucks'; msg+='• Move '+reb.job.address+' from '+reb.from+' to '+reb.to+' ('+why+')\n'; }
+  msg+='• Re-order stops for less driving\n\nLatest finish: '+(bFin?fmtClock(bFin):'—')+' → '+(aFin?fmtClock(aFin):'—')+'\n\nApply this suggestion?';
+  confirmDlg('✨ Suggested plan',msg,'Apply',()=>{scenario=sc2;render();toast('Applied — Save to keep it');},'Keep mine',()=>{});
+}
+function copyWA(){
+  const day=assessDay(curDay,scenario);
+  let t='*myMowing — '+fmtLong(curDay)+'*  ('+rotLabel(curDay)+')\n';
+  { const req=requiredStaffing(curDay); const asg=assignedCount(scenario); if(req.jobs){ t+='Needs ~'+req.employees+' staff / '+req.trucks+' truck'+(req.trucks>1?'s':'')+(req.specialists?' / '+req.specialists+' spec':'')+' · '+asg+' assigned\n'; } }
+  if((dayMeta[curDay]||{}).provisional)t+='_Projected day — subject to change_\n';
+  if(day.unalloc.length)t+='⚠ '+day.unalloc.length+' job(s) not yet allocated\n';
+  day.vehs.forEach(a=>{ if(!a.order.length)return;
+    t+='\n*'+a.v+'* — '+(a.crewNames.join(', ')||'no crew')+'\n';
+    a.order.forEach((j,i)=>{ t+=(i+1)+'. '+(j.address||'')+(j.appt?' ('+apptLabel(normAppt(j.appt))+')':'')+(j.est!=null?' · '+j.est+'m':'')+'\n'; });
+    t+='Finish ~'+(a.finishMin!=null?fmtClock(a.finishMin):'?')+(a.driveComplete?' · drive '+r1(a.driveH)+'h':'')+'\n';
+  });
+  const probs=[]; day.vehs.forEach(a=>{ if(a.status==='r')a.reasons.forEach(r=>probs.push(a.v+': '+r)); });
+  if(probs.length)t+='\n⚠ '+probs.join('\n⚠ ')+'\n';
+  if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(()=>toast('Copied — paste into WhatsApp')).catch(()=>showDlg('Copy to WhatsApp',t));
+  else showDlg('Copy to WhatsApp',t);
+}
+
+/* =================== UI helpers =================== */
+let _toastT; function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(_toastT);_toastT=setTimeout(()=>t.classList.remove('show'),2300);}
+function showDlg(h,b){$('dlgH').textContent=h;const B=$('dlgB');B.textContent=b;B.style.whiteSpace='pre-wrap';const Y=$('dlgYes'),N=$('dlgNo');Y.hidden=true;N.textContent='Close';N.onclick=()=>$('dlg').close();$('dlg').showModal();}
+// Share a job to another vehicle: pick a crewed vehicle; the job's work splits across the vehicles (counted
+// once overall) and each vehicle drives to the address with its own route.
+function openShareMenu(key){
+  const j=activeJobs(curDay).find(x=>allocKey(x)===key); if(!j){toast('Job not found');return;}
+  const already=vehiclesForJob(scenario,j);
+  const cand=activeVEH(curDay).filter(v=>((scenario.helpers&&scenario.helpers[v])||[]).length>0 && already.indexOf(v)<0);
+  $('dlgH').textContent='Share “'+String(j.address||'this job').split(',')[0]+'”';
+  if(!cand.length){
+    $('dlgB').innerHTML='<div class="small muted">To share a job, the other vehicle needs a crew on it. Put someone on another truck first, then share this job to them.</div>';
+  } else {
+    $('dlgB').innerHTML='<div class="small muted" style="margin-bottom:8px">Also give this job to another vehicle. The work ('+(j.est!=null?j.est+' min':'time TBC')+') is split between the vehicles — <b>counted once overall</b> — and each vehicle drives to the address with its own route. You can fine-tune each vehicle’s minutes on the job afterwards.</div>'+
+      '<div style="display:flex;flex-direction:column;gap:6px">'+cand.map(v=>{ const lead=vehLead(scenario,v); return '<button class="btn" data-shareadd="'+esc(key)+'|'+esc(v)+'" style="justify-content:flex-start">+ '+(v===BB?'🚛 Big Bertha':esc(v))+(lead?' — with '+esc(lead):'')+'</button>'; }).join('')+'</div>';
+  }
+  const Y=$('dlgYes'),N=$('dlgNo'); Y.hidden=true; N.textContent='Close'; N.onclick=()=>{$('dlg').close();}; $('dlg').showModal();
+}
+function confirmDlg(h,b,yes,onYes,no,onNo){$('dlgH').textContent=h;$('dlgB').textContent=b;const Y=$('dlgYes'),N=$('dlgNo');Y.hidden=false;Y.textContent=yes;N.textContent=no||'Cancel';Y.onclick=()=>{$('dlg').close();onYes&&onYes();};N.onclick=()=>{$('dlg').close();onNo&&onNo();};$('dlg').showModal();}
+// ---- Report a problem (testing aid): captures exactly what the app is showing ----
+function reportContext(){
+  let c='PROBLEM REPORT — myMowing planner\n';
+  c+='When: '+new Date().toString()+'\n';
+  c+='By: '+($('who').textContent||'')+'\n';
+  c+='View: '+VIEW+'\n';
+  c+='Feed generated: '+((MOWING&&MOWING.generatedAt)||'?')+(DEMO?'  [DEMO DATA]':'')+'\n';
+  if(VIEW==='day'&&curDay){
+    const day=assessDay(curDay,scenario), meta=dayMeta[curDay]||{};
+    c+='Day: '+fmtLong(curDay)+' ('+rotLabel(curDay)+(meta.provisional?', PROJECTED':', confirmed')+(meta.estimated?', driving estimated':'')+')\n';
+    c+='Overall: '+({g:'Green',a:'Amber',r:'Red',n:'No jobs'}[day.status])+'  ·  Jobs: '+day.active.length+'  ·  Unallocated: '+day.unalloc.length+'\n';
+    day.vehs.forEach(a=>{ c+='['+a.v+'] crew: '+(a.crewNames.join(', ')||'none')+' | '+a.order.length+' stops | finish '+(a.finishMin!=null?fmtClock(a.finishMin):'-')+' | drive '+(a.driveComplete?r1(a.driveH)+'h':'~'+(a.driveMin?fmtDur(a.driveMin):'?'))+' | on-site '+r1(a.onSiteH)+'h | '+a.status.toUpperCase()+'\n';
+      a.order.forEach((j,i)=>{ c+='   '+(i+1)+'. '+(j.address||'')+(j.appt?' ['+apptLabel(normAppt(j.appt))+']':'')+(j.skill?' '+j.skill:'')+(j.est!=null?' '+j.est+'m':' NO-EST')+'\n'; });
+      if(a.reasons.length)c+='   ! '+a.reasons.join(' | ')+'\n'; });
+  } else if(VIEW==='week'){ c+='Week of '+weekAnchor+'\n'; }
+  return c;
+}
+function reportProblem(){
+  const ctx=reportContext();
+  $('dlgH').textContent='🐞 Report a problem';
+  $('dlgB').innerHTML='<div class=small muted style="margin-bottom:6px">Say what looks wrong and what you expected. The planner’s current state is captured automatically below.</div>'+
+    '<textarea id=reportNote placeholder="e.g. 5 Darley Rd is at the wrong truck; or finish time looks too early; or this customer shouldn’t be due today" style="width:100%;min-height:84px;padding:9px;border:1px solid #cfe0d6;border-radius:8px;font:inherit;font-size:14px"></textarea>'+
+    '<div class=small muted style="margin:8px 0 3px">Captured automatically:</div><pre style="white-space:pre-wrap;font-size:11.5px;background:#f3f6f4;border-radius:8px;padding:8px;max-height:34vh;overflow:auto;margin:0">'+esc(ctx)+'</pre>';
+  const Y=$('dlgYes'),N=$('dlgNo'); Y.hidden=false; Y.textContent='📋 Copy report'; N.textContent='Close';
+  Y.onclick=()=>{ const note=(document.getElementById('reportNote')||{}).value||'(no note)'; const full='WHAT’S WRONG: '+note+'\n\n'+ctx; if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(full).then(()=>toast('Report copied — paste it to Amos / the issue log')).catch(()=>{});} };
+  $('dlg').showModal();
+}
+
+document.addEventListener('click',e=>{
+  const c=e.target.closest('[data-crew]'); if(c){setCrewVeh(c.dataset.crew,c.dataset.v);render();return;}
+  const av=e.target.closest('[data-addveh]'); if(av){addVehicle(av.dataset.addveh);return;}
+  const f=e.target.closest('[data-full]'); if(f){setPartDay(f.dataset.full,false);render();return;}
+  const p=e.target.closest('[data-part]'); if(p){setPartDay(p.dataset.part,true);render();return;}
+  const o=e.target.closest('[data-ord]'); if(o){reorder(o.dataset.v,o.dataset.key,o.dataset.ord);return;}
+  const mv=e.target.closest('[data-move]'); if(mv){ const j=activeJobs(curDay).find(x=>allocKey(x)===mv.dataset.key); if(j&&scenario.share&&scenario.share[mv.dataset.key])delete scenario.share[mv.dataset.key]; assign(mv.dataset.key,mv.dataset.move); return; } // Move = put the whole job on one vehicle (ends any share)
+  const sj=e.target.closest('[data-sharejob]'); if(sj){ openShareMenu(sj.dataset.sharejob); return; }
+  const sa=e.target.closest('[data-shareadd]'); if(sa){ const p=sa.dataset.shareadd.split('|'); const j=activeJobs(curDay).find(x=>allocKey(x)===p[0]); if(j){ shareJobTo(scenario,j,p[1],null); $('dlg').close(); render(); toast('Shared with '+p[1]+' — split the minutes on the job row'); } return; }
+  const us=e.target.closest('[data-unshare]'); if(us){ const p=us.dataset.unshare.split('|'); const j=activeJobs(curDay).find(x=>allocKey(x)===p[0]); if(j){ unshareJobFrom(scenario,j,p[1]); render(); toast('Removed '+p[1]+' from that job'); } return; }
+  const uj=e.target.closest('[data-unassignjob]'); if(uj){ const p=uj.dataset.unassignjob.split('|'); const j=activeJobs(curDay).find(x=>allocKey(x)===p[0]); if(j){ const wasShared=isShared(scenario,j); unassignJobFromVeh(scenario,j,p[1]); render(); toast(wasShared?('Took that job off '+p[1]):'Job returned to “Jobs to allocate”'); } return; }
+  const mbs=e.target.closest('[data-mustbyset]'); if(mbs){ const emp=mbs.dataset.mustbyset; const ent=crewEntry(scenario,emp)||{}; setMustBy(emp, ent.end||'15:00'); render(); return; }
+  const mbc=e.target.closest('[data-mustbyclear]'); if(mbc){ setMustBy(mbc.dataset.mustbyclear, null); render(); toast('Hard finish time removed'); return; }
+  const uh=e.target.closest('[data-unassignhold]'); if(uh){ const p=uh.dataset.unassignhold.split('|'); const j=activeJobs(curDay).find(x=>allocKey(x)===p[1]); if(j){ unallocateJob(scenario,j); render(); toast('Job returned to “Jobs to allocate”'); } return; }
+  const re=e.target.closest('[data-removeemp]'); if(re){ const emp=re.dataset.removeemp; const rel=employeeExclusiveJobs(scenario,emp).length;
+    const doIt=()=>{ removeEmployee(scenario,emp); render(); toast(esc(emp)+' taken off the day'+(rel?' — '+rel+' job'+(rel>1?'s':'')+' back to “Jobs to allocate”':'')); };
+    if(rel>=2) confirmDlg('Remove '+esc(emp)+'?','Taking '+esc(emp)+' off the day will return '+rel+' of their job'+(rel>1?'s':'')+' to “Jobs to allocate”. Anyone sharing those jobs keeps their part.','Remove',doIt,'Keep');
+    else doIt();
+    return; }
+  const as=e.target.closest('[data-assign]'); if(as){assign(as.dataset.key,as.dataset.assign);return;}
+  const tj=e.target.closest('[data-tojob]'); if(tj){reclassify(tj.dataset.tojob,'job');toast('Moved to jobs — it now counts and can be allocated');return;}
+  if(e.target.id==='mgStaff'){openStaffManager();return;}
+  const st=e.target.closest('[data-staff]'); if(st){ toggleStaffAttr(st.dataset.staff,st.dataset.attr); return; }
+  if(e.target.id==='addStaffBtn'){ addStaffFromDeputy(); return; }
+  const tn=e.target.closest('[data-tonote]'); if(tn){reclassify(tn.dataset.tonote,'reminder');toast('Moved to notes — no longer counted as a job');return;}
+  const sd=e.target.closest('[data-stilldue]'); if(sd){resolveOcc(sd.dataset.stilldue,'due');toast('Marked still due — added back to the workload');return;}
+  const md=e.target.closest('[data-markdone]'); if(md){resolveOcc(md.dataset.markdone,'done');toast('Marked done — moved out of the workload');return;}
+  const tt=e.target.closest('[data-tiptoggle]'); if(tt){toggleTip(tt.dataset.tiptoggle);toast(TIPREQ[tt.dataset.tiptoggle]?'Marked tip-truck required — assign it to Big Bertha':'Tip-truck requirement removed');return;}
+  if(e.target.id==='autoAlloc'){autoAllocate();return;}
+  const wc=e.target.closest('.weekcard[data-day]'); if(wc){showDay(wc.dataset.day);return;}
+  const ft=e.target.closest('#fType [data-type]'); if(ft){segPick('fType',ft);findInput.skill=ft.dataset.type==='Specialist'?'Specialist':'Basic';return;}
+  const fq=e.target.closest('#fFreq [data-freq]'); if(fq){segPick('fFreq',fq);findInput.freq=+fq.dataset.freq;return;}
+  const fm=e.target.closest('#fTime [data-time]'); if(fm){segPick('fTime',fm);findInput.time=fm.dataset.time;return;}
+  const fd=e.target.closest('#fDays [data-dow]'); if(fd){const dow=+fd.dataset.dow;fd.classList.toggle('on');const ix=findInput.days.indexOf(dow);if(ix<0)findInput.days.push(dow);else findInput.days.splice(ix,1);return;}
+  const ao=e.target.closest('[data-addopt]'); if(ao){addProposedFromFind(+ao.dataset.addopt);return;}
+  const rp=e.target.closest('[data-rmprop]'); if(rp){removeProposed(rp.dataset.rmprop);return;}
+  const ov=e.target.closest('[data-optveh]'); if(ov){
+    const v=ov.dataset.optveh;
+    const shortA=j=>String(j.address||'(stop)').split(',')[0];
+    // Baseline = the CURRENT (possibly hand-arranged) order. We genuinely re-optimise and compare by real
+    // driving (and the feasibility score), not by whether the key sequence happens to differ.
+    const curOrder=effectiveOrder(curDay,v,scenario);
+    const before=simulate(curDay,v,scenario,curOrder);
+    const o=optimiseOrder(curDay,v,scenario);
+    const after=o.sim;
+    const est=!before.driveComplete || !after.driveComplete || !!(dayMeta[curDay]||{}).estimated;
+    const bD=before.driveMin||0, aD=after.driveMin||0;
+    const betterDrive = aD < bD-0.5;
+    const betterScore = scoreOf(after) < scoreOf(before)-1;   // fixes an appt/driver problem even if drive is equal
+    const orderList=arr=>arr.map((j,i)=>(i+1)+'. '+shortA(j)).join('  →  ');
+    if(!betterDrive && !betterScore){
+      showDlg('🧭 '+v+' — already optimal',
+        'I checked other orderings and this one is already the shortest practical drive'+(est?' (estimated from distances)':'')+'.\n\n'+
+        'Stops:\n'+orderList(curOrder)+'\n\nDriving ≈ '+fmtDur(bD)+' · finish ≈ '+(before.finishMin!=null?fmtClock(before.finishMin):'—')+'.');
+      return;
+    }
+    scenario.order=scenario.order||{}; scenario.order[v]=o.order.map(jobKey); render();
+    let msg='Re-ordered the stops for the shortest practical drive, keeping any fixed appointment times.\n\n';
+    msg+='BEFORE:\n'+orderList(curOrder)+'\n\nAFTER:\n'+orderList(o.order)+'\n\n';
+    msg+='Driving:  '+fmtDur(bD)+'  →  '+fmtDur(aD)+(bD-aD>0?'   (saves ~'+fmtDur(bD-aD)+')':'')+'\n';
+    if(before.finishMin!=null&&after.finishMin!=null) msg+='Finish:   '+fmtClock(before.finishMin)+'  →  '+fmtClock(after.finishMin);
+    if(est) msg+='\n\nNote: driving times are estimated from distances — live road data isn’t available for this day.';
+    showDlg('🧭 '+v+' — route optimised',msg);
+    return;
+  }
+});
+function segPick(id,btn){ document.querySelectorAll('#'+id+' button').forEach(b=>{b.classList.remove('on');b.classList.remove('H');b.classList.remove('M');}); btn.classList.add('on');btn.classList.add('H'); }
+$('wprev').onclick=()=>weekShift(-1); $('wnext').onclick=()=>weekShift(1);
+$('backWeek').onclick=()=>{ weekAnchor=weekMonday(curDay||todayISO()); showWeek(); };
+$('openFind').onclick=showFind; $('findBack').onclick=()=>showWeek(); $('findRun').onclick=findSpace;
+$('openActivity').onclick=openActivity;
+$('reportDay').onclick=reportProblem; $('reportWeek').onclick=reportProblem;
+document.addEventListener('change',e=>{ const t=e.target.closest('[data-hrs]'); if(t){setHours(t.dataset.hrs,t.dataset.se,t.value);render();}
+  const bd=e.target.closest('[data-bbdriver]'); if(bd){ scenario.bbDriver=bd.value||null; render(); return; }
+  const sm=e.target.closest('[data-shmins]'); if(sm){ const p=sm.dataset.shmins.split('|'); const j=activeJobs(curDay).find(x=>allocKey(x)===p[0]); if(j){ setShareMins(scenario,j,p[1],sm.value); render(); } return; }
+  const mb=e.target.closest('[data-mustby]'); if(mb){ setMustBy(mb.dataset.mustby, mb.value); render(); return; }
+  const eo=e.target.closest('[data-estov]'); if(eo){ setEstOverride(scenario, eo.dataset.estov, eo.value); render(); return; }
+  if(e.target.id==='datePick'&&e.target.value)setDate(e.target.value); });
+$('prev').onclick=()=>shiftDay(-1); $('next').onclick=()=>shiftDay(1);
+$('saveBtn').onclick=savePlan; $('suggestBtn').onclick=suggestPlan; $('waBtn').onclick=copyWA;
+// Operations Hub: warn before leaving with unsaved changes (dirty = Save button enabled and still reading "Save plan").
+(function(){var h=document.getElementById('opsHub');if(h)h.addEventListener('click',function(e){var sb=document.getElementById('saveBtn');if(sb&&!sb.disabled&&/Save plan/.test(sb.textContent)&&!confirm('You have unsaved changes to this plan. Leave and lose them?'))e.preventDefault();});})();
+// Reset allocations removed from the UI (Nov 2026). Handler guarded in case the button is absent; saved
+// plans and their data are untouched.
+{ const _reset=$('resetAlloc'); if(_reset) _reset.onclick=()=>{ const n=activeJobs(curDay).filter(j=>vehOfJob(scenario,j)).length; if(!n){toast('Nothing allocated to reset');return;} confirmDlg('Reset allocations?','Take all '+n+' job'+(n>1?'s':'')+' back off the trucks and into “Jobs to allocate”. Your crew and hours stay as they are. (Save afterwards to keep it.)','Reset',()=>{ scenario.alloc={}; scenario.order={}; render(); toast('Cleared — all jobs back in the pool'); },'Cancel'); }; }
+function shiftDay(n){const d=new Date(curDay+'T12:00:00');d.setDate(d.getDate()+n);setDate(d.toISOString().slice(0,10));}
+
+/* =================== FIND CAPACITY =================== */
+// Approx suburb centroids for the service areas (used to place a prospective job when we have no live
+// geocoder). Driving is estimated from distances — clearly labelled as such.
+const SUBURBS={'manly vale':[151.273,-33.794],'north manly':[151.278,-33.787],'balgowlah heights':[151.264,-33.805],'balgowlah':[151.261,-33.794],'fairlight':[151.273,-33.797],'seaforth':[151.251,-33.800],'clontarf':[151.251,-33.804],'manly':[151.288,-33.797],'queenscliff':[151.288,-33.783],'freshwater':[151.288,-33.779],'curl curl':[151.299,-33.769],'dee why':[151.298,-33.751],'brookvale':[151.272,-33.766],'north curl curl':[151.300,-33.761],'collaroy':[151.302,-33.734],'narrabeen':[151.297,-33.713],'warriewood':[151.299,-33.692],'mona vale':[151.306,-33.677],'newport':[151.313,-33.657],'avalon':[151.329,-33.636],'frenchs forest':[151.227,-33.749],'allambie heights':[151.253,-33.767],'beacon hill':[151.267,-33.754],'cromer':[151.287,-33.733],'mosman':[151.241,-33.828],'cremorne':[151.226,-33.828],'neutral bay':[151.219,-33.831],'north sydney':[151.207,-33.840],'cammeray':[151.216,-33.818],'crows nest':[151.201,-33.826],'chatswood':[151.180,-33.797],'lane cove':[151.168,-33.814],'willoughby':[151.197,-33.803]};
+function geocodeText(s){ s=(s||'').toLowerCase().trim(); if(!s)return null; let best=null; for(const k in SUBURBS){ if(s.indexOf(k)>=0&&(!best||k.length>best.k.length))best={k,c:SUBURBS[k]}; } return best?{coords:best.c,sub:best.k}:null; }
+function regionForCoord(lng,lat){ if(lng<151.21)return 'North Shore'; if(lat>-33.785)return 'Warringah/Pittwater'; return 'Manly Council'; }
+function rebuildMatrix(date){ const depot=(MOWING.config&&MOWING.config.depotCoord)||[151.2735,-33.7942]; const pts=DATA.jobs.filter(j=>j.geo); DATA.matrix[date]=pts.length?estMatrix(depot,pts):{ids:[],dur:null}; }
+// When Deputy hasn't rostered a day yet, assume a normal crew so a recurring job isn't wrongly rejected.
+function seedProvisionalCrew(sc){ [['HOPPER','Blake'],['HOPPER','Ben'],['MOE','Julen'],['MOE','Ryan']].forEach(a=>{ if(DATA.staff[a[1]]){ sc.helpers[a[0]]=sc.helpers[a[0]]||[]; if(!sc.helpers[a[0]].some(h=>h.emp===a[1]))sc.helpers[a[0]].push({emp:a[1],start:'07:00',end:'15:30',part:false}); } }); }
+function stepDate(iso,freq){ if(freq>=28&&freq<=31){const d=new Date(iso+'T12:00:00');const dom=d.getUTCDate();let y=d.getUTCFullYear(),m=d.getUTCMonth()+2;if(m>12){m-=12;y++;}const last=new Date(Date.UTC(y,m,0)).getUTCDate();return new Date(Date.UTC(y,m-1,Math.min(dom,last))).toISOString().slice(0,10);} return addDays(iso,freq); }
+
+function evaluateInsert(date,veh,sc,newJob){
+  buildDay(date); newJob.date=date;   // must be dated to count as a job that day
+  const crew=crewIntervals(date,veh,sc); if(!crew.length)return {noCrew:true,date,veh};
+  const needSpec=newJob.skill==='Specialist'||newJob.skill==='Mixed';
+  const haveSpec=crew.some(c=>c.spec);
+  const base=assessVeh(date,veh,sc);
+  const saved=DATA.jobs; DATA.jobs=DATA.jobs.concat([newJob]); rebuildMatrix(date);
+  const sc2=JSON.parse(JSON.stringify(sc)); sc2.alloc=sc2.alloc||{}; sc2.alloc[allocKey(newJob)]=veh; if(sc2.order&&sc2.order[veh])delete sc2.order[veh];
+  const after=assessVeh(date,veh,sc2);
+  let prox=null; base.order.forEach(j=>{ if(j.lng!=null&&newJob.lng!=null){ const dd=HAV([newJob.lng,newJob.lat],[j.lng,j.lat]); if(prox==null||dd<prox)prox=dd; } });
+  DATA.jobs=saved; rebuildMatrix(date);
+  const newAppt=after.flags.apptViol.length>base.flags.apptViol.length;
+  const newImposs=after.flags.impossible.length>base.flags.impossible.length;
+  const specShort=needSpec&&!haveSpec;
+  const over=!!after.overAllow;   // would adding the job push someone over the 10h/person allowance?
+  const fit=!newAppt&&!newImposs&&!specShort&&!over;
+  return {fit,noCrew:false,date,veh,addedDrive:Math.max(0,Math.round((after.driveMin||0)-(base.driveMin||0))),finish:after.finishMin,remaining:after.buffer,prox,skillOk:!specShort,specShort,newAppt,newOver:over,afterHours:after.maxEmpHours,driveComplete:after.driveComplete};
+}
+function findCmp(a,b){ if(a.fit!==b.fit)return a.fit?-1:1; if(a.skillOk!==b.skillOk)return a.skillOk?-1:1; const pa=a.prox==null?1e9:a.prox,pb=b.prox==null?1e9:b.prox; if(pa!==pb)return pa-pb; if(a.addedDrive!==b.addedDrive)return a.addedDrive-b.addedDrive; return (b.remaining||0)-(a.remaining||0); }
+let _findJobBase=null;
+function mkFindJob(){ return Object.assign({},_findJobBase,{id:'FIND',_status:'proposed'}); }
+async function findSpace(){
+  const addr=$('fAddr').value.trim(); const g=geocodeText(addr);
+  const res=$('findResults');
+  if(!addr){res.innerHTML=msgCard('Enter a customer address or suburb.');return;}
+  if(!g){res.innerHTML=msgCard('Couldn’t place “'+esc(addr)+'”. Try typing a nearby suburb name (e.g. Dee Why, Mosman, Manly).');return;}
+  const est=parseInt($('fEst').value,10); if(!est||est<5){res.innerHTML=msgCard('Enter the estimated job time in minutes.');return;}
+  const skill=findInput.skill, freq=findInput.freq, days=findInput.days.slice(), time=findInput.time;
+  const coords=g.coords, area=regionForCoord(coords[0],coords[1]);
+  // Morning/Afternoon is a SOFT preference, not a hard time box — it nudges the route but never forces a wait
+  // or splits a job away from its neighbours. A real recorded time can still be entered as a hard appointment.
+  const appt= time==='am'?{type:'soft',start:7*60,end:12*60} : time==='pm'?{type:'soft',start:12*60,end:17*60} : null;
+  _findJobBase={area,address:addr||g.sub,service:'(prospective new job)',est,skill,lng:coords[0],lat:coords[1],geo:true,appt,_proposed:true};
+  res.innerHTML=msgCard('Checking the next 12 weeks…');
+  const today=todayISO(); const allDates=[]; for(let i=1;i<=84;i++){const d=addDays(today,i);const dow=new Date(d+'T12:00:00').getDay();if(dow>=1&&dow<=5)allDates.push(d);}
+  const recs=await Promise.all(allDates.map(d=>Store.get(d).catch(()=>({plan:null}))));
+  const savedBy={}; allDates.forEach((d,i)=>savedBy[d]=recs[i]);
+  // Baseline per day: the SAVED plan if there is one; else existing jobs auto-allocated by region.
+  // If Deputy hasn't rostered the day, assume a normal crew (provisional) rather than rejecting it.
+  const dayInfo=d=>{ buildDay(d); const r=savedBy[d]; const hasPlan=!!(r&&r.plan); const rostered=rosterOn(d).length>0;
+    let sc; if(hasPlan){ sc=migrate(r.plan); } else { sc=defaultScenario(d); if(!rostered)seedProvisionalCrew(sc); const map=regionVehMap(d,sc); activeJobs(d).forEach(j=>{ sc.alloc[allocKey(j)]=map[j.area]||VEH()[0]; }); }
+    return {sc,hasPlan,rostered}; };
+  const cands=allDates.filter(d=>{const dow=new Date(d+'T12:00:00').getDay(); return !days.length||days.includes(dow);});
+  let options=[];
+  cands.forEach(d=>{ const info=dayInfo(d); VEH().forEach(v=>{ const r=evaluateInsert(d,v,info.sc,mkFindJob()); if(r&&!r.noCrew){ r.planned=info.hasPlan; r.provRoster=!info.rostered; options.push(r); } }); });
+  options.sort(findCmp);
+  const seen=new Set(), top=[]; for(const o of options){ if(seen.has(o.date))continue; seen.add(o.date); top.push(o); if(top.length>=6)break; }
+  if(freq>0){ top.forEach(o=>{ const fut={total:0,fit:0,fails:[],prov:false}; let cur=o.date; for(let k=0;k<40;k++){ cur=stepDate(cur,freq); if(cur>addDays(today,84))break; const dow=new Date(cur+'T12:00:00').getDay(); if(dow<1||dow>5)continue; const info=dayInfo(cur); if(!info.rostered)fut.prov=true; fut.total++; const r=evaluateInsert(cur,o.veh,info.sc,mkFindJob()); if(r&&!r.noCrew&&r.fit)fut.fit++; else fut.fails.push(cur); } o.future=fut; }); }
+  renderFindResults(top,{freq});
+}
+function msgCard(t){return '<div class=card><div class=small muted>'+t+'</div></div>';}
+function renderFindResults(top,info){
+  const res=$('findResults');
+  if(!top.length){ res.innerHTML=msgCard('No day in the next 12 weeks has crew rostered for this. Try once staff are rostered, or widen the preferred days.'); return; }
+  const fitN=top.filter(o=>o.fit).length;
+  let h='<div class=small muted style="margin:10px 2px">'+(fitN?fitN+' good option'+(fitN>1?'s':'')+' found':'No clean fit — the closest options are shown with warnings')+'. Driving is estimated.</div>';
+  top.forEach((o,i)=>{
+    const t=new Date(o.date+'T12:00:00'); const dlabel=DOW[t.getDay()]+' '+t.getDate()+' '+t.toLocaleDateString('en-AU',{month:'short'});
+    const cls=o.fit?'':(o.specShort?'bad':'warn');
+    let warns='';
+    if(o.specShort)warns+='<div>⛔ No specialist on '+o.veh+' that day</div>';
+    if(o.newOver)warns+='<div>⏱ Takes '+o.veh+' over the '+MAXH()+'h allowance (~'+r1(o.afterHours)+'h) — review</div>';
+    if(o.newAppt)warns+='<div>⛔ Clashes with a timed job</div>';
+    let fut='';
+    if(info.freq>0&&o.future){ if(o.future.total===0)fut='<div class="fut ok">First visit fits; future dates are beyond the 12-week window.</div>';
+      else if(o.future.fit===o.future.total)fut='<div class="fut ok">✅ Keeps fitting on all '+o.future.total+' future visits in the next 12 weeks.</div>';
+      else fut='<div class="fut bad">⚠ Fits now, but '+(o.future.total-o.future.fit)+' of '+o.future.total+' future visits look tight — review those weeks.</div>';
+      if(o.future.prov)fut+='<div class="small" style="color:#8a6d1a">Future weeks assume a normal crew until you staff them.</div>'; }
+    const basis = o.provRoster
+      ? '<div class="small" style="color:#8a6d1a;margin-top:3px">⚑ Estimate — this day isn’t staffed yet; assumes a normal crew.</div>'
+      : (!o.planned ? '<div class="small muted" style="margin-top:3px">Estimate — this day isn’t planned yet; based on your usual allocation.</div>'
+                    : '<div class="small" style="color:#1a7a43;margin-top:3px">✓ Based on the saved plan for this day.</div>');
+    const proxTxt=o.prox==null?'first job of the day':(o.prox<1.2?'right by an existing stop ('+r1(o.prox)+' km)':r1(o.prox)+' km from the nearest stop');
+    h+='<div class="opt '+cls+'"><div class=oh><div class=od>'+(o.fit?'✅ ':cls==='bad'?'⛔ ':'⚠️ ')+dlabel+'</div><div class="ov '+(o.veh==='MOE'?'M':'')+'">'+o.veh+'</div></div>'+
+      '<div class=meta><b>+'+(o.addedDrive||0)+' min</b> driving · finishes <b>'+(o.finish!=null?fmtClock(o.finish):'?')+'</b> · '+(o.remaining>0?fmtDur(o.remaining)+' spare':'no spare')+' · '+proxTxt+'</div>'+basis+
+      (warns?'<div class=warns>'+warns+'</div>':'')+fut+
+      (o.fit||cls==='warn'?'<button class="btn sm" style="flex:none;padding:9px 14px" data-addopt="'+i+'">Add to '+o.date+' plan</button>':'')+'</div>';
+  });
+  res.innerHTML=h;
+  window.__findTop=top;
+}
+function addProposedFromFind(i){
+  const o=window.__findTop[i]; if(!o)return;
+  const job=Object.assign({},mkFindJob(),{id:'NEW'+Date.now(),date:o.date});
+  PROPOSED[o.date]=(PROPOSED[o.date]||[]).concat([job]);
+  pendingAlloc={date:o.date,key:allocKey(job),veh:o.veh};
+  toast('Added as a proposed job — review and Save'); showDay(o.date);
+}
+function showFind(){ VIEW='find'; $('weekView').hidden=true; $('dayView').hidden=true; $('findView').hidden=false; $('findResults').innerHTML=''; }
+
+/* =================== boot =================== */
+function showGate(){ $('demobar').innerHTML=''; $('main').innerHTML='<div class=errbox style="background:#eef3f8;border-color:#cfe0f3;color:#2a4a7a"><h2>🔒 Sign in required</h2><p>Open the planner through your secure myMowing link and sign in with your email code. Nothing loads on this page until you’re signed in.</p></div>'; }
+async function boot(){
+  const params=new URLSearchParams(location.search);
+  if(params.has('demo')){ DEMO=true; PLANS_API=null; loadDemo(); }
+  else { PLANS_API=''; }   // live: same-origin API, served behind Cloudflare Access
+  // Require sign-in for the live app — no job data is fetched until authenticated.
+  const me=await Store.me();
+  if(!me||!me.ok){ showGate(); return; }
+  $('who').textContent=me.email||'signed in';
+  if(!DEMO){
+    try{
+      const [mj,pj]=await Promise.all([
+        fetch('mowing.json?cb='+Date.now()).then(r=>r.ok?r.json():Promise.reject()).catch(()=>null),
+        fetch('projection.json?cb='+Date.now()).then(r=>r.ok?r.json():null).catch(()=>null)
+      ]);
+      if(mj&&mj.jobs){ MOWING=mj; PROJ=pj||{byDate:{},jobs:[]}; } else { LOADERR=true; LOADERR_MSG=(mj&&mj.error)?(mj.error+(mj.detail?' — '+mj.detail:'')):'the schedule feed returned no jobs'; }
+    }catch(e){ LOADERR=true; LOADERR_MSG=String(e&&e.message||e); }
+  }
+  if(LOADERR){ renderError(); return; }
+  await loadClass();   // Blake's saved job/reminder overrides (shared), applied before any count
+  await loadDeputy();  // auto-refreshed Deputy directory (read-only); snapshot fallback if unpublished
+  await loadStaff();   // our staff list, reconciled to Deputy IDs
+  await loadOcc();     // per-occurrence still-due / done resolutions (shared)
+  await loadTip();     // which jobs need the tip truck (Big Bertha), shared
+  const today=MOWING.today||new Date().toISOString().slice(0,10);
+  curDay=today; weekAnchor=weekMonday(today);
+  showWeek();   // land on the Weekly Overview
+}
+function loadDemo(){
+  const mon=weekMonday(new Date().toISOString().slice(0,10)); // Monday of this week (consistent with the week nav)
+  const addD=(iso,n)=>{const d=new Date(iso+'T12:00:00');d.setDate(d.getDate()+n);return d.toISOString().slice(0,10);};
+  const wed=addD(mon,2), thu=addD(mon,3);
+  const J=(id,date,area,address,service,est,skill,appt,lng,lat)=>({id,ruleId:id,date,area,address,service,est,skill,appt,lng,lat});
+  const crew=(d)=>[{emp:'Blake',start:'07:00',end:'15:30',vehicle:'HOPPER',areas:['Manly']},{emp:'Ben',start:'07:00',end:'15:30',vehicle:'HOPPER',areas:['Manly']},{emp:'Julen',start:'07:00',end:'15:30',vehicle:'MOE',areas:['Warringah']},{emp:'Ryan',start:'07:00',end:'15:30',vehicle:'MOE',areas:['Warringah']}];
+  const av=()=>({Blake:{working:true,onMowing:true,start:'07:00',end:'15:30'},Ben:{working:true,onMowing:true,start:'07:00',end:'15:30'},Julen:{working:true,onMowing:true,start:'07:00',end:'15:30'},Ryan:{working:true,onMowing:true,start:'07:00',end:'15:30'}});
+  MOWING={ today:mon, dates:[mon,addD(mon,1),wed,thu,addD(mon,4)],
+    staff:{Blake:{specialist:true,leader:true,driver:true},Julen:{specialist:true,driver:true},Ben:{driver:true},Ryan:{driver:true},Hugh:{driver:true}},
+    config:{vehicles:['HOPPER','MOE'],maxHours:10,breakMins:30,startTime:'07:00',seats:{HOPPER:3,MOE:3},depotCoord:[151.2735,-33.7942],returnToDepot:true},
+    roster:{[mon]:crew(mon),[wed]:crew(wed),[thu]:crew(thu)},
+    availability:{[mon]:av(),[wed]:av(),[thu]:av()},
+    jobs:[
+      J('D1',mon,'Manly Council','12 Bower Street, Manly','MOW · EDGE',45,'Basic',null,151.2868,-33.8006),
+      J('D2',mon,'Manly Council','5 Darley Road, Manly','MOW',30,'Basic',null,151.2812,-33.7972),
+      J('D3',mon,'Manly Council','40 Addison Road, Manly','HEDGES & PRUNE',90,'Specialist',{type:'hard',start:600,end:600},151.2793,-33.7991),
+      J('D4',mon,'Warringah/Pittwater','8 Ocean Avenue, Freshwater','MOW',40,'Basic',null,151.2884,-33.7801),
+      J('D5',mon,'Warringah/Pittwater','22 Pittwater Road, Dee Why','MOW & GARDEN BED',60,'Mixed',null,151.2862,-33.7538),
+      J('D6',mon,'Manly Council','3 Wood Street, Manly','MOW',25,'Basic',null,151.2834,-33.8012),
+      J('D7',mon,'Manly Council','15 Victoria Parade, Manly','LAWNS ONLY',35,'Basic',null,151.2866,-33.7985),
+      J('D8',mon,'Warringah/Pittwater','9 Bayview Street, Mona Vale','MOW',50,'Basic',null,151.3005,-33.6765),
+      J('W1',wed,'Manly Council','3 Bower Lane, Manly','MOW',35,'Basic',null,151.2861,-33.8002),
+      J('W2',wed,'Manly Council','77 Pittwater Road, Manly','MOW · EDGE',40,'Basic',null,151.2829,-33.7969),
+      J('W3',wed,'Warringah/Pittwater','4 Oliver Street, Freshwater','MOW',30,'Basic',null,151.2878,-33.7808),
+      J('W4',wed,'Warringah/Pittwater','19 Howard Avenue, Dee Why','HEDGES',70,'Specialist',null,151.2868,-33.7545),
+      J('T1',thu,'Manly Council','2 Darley Road, Manly','MOW',35,'Basic',null,151.2814,-33.7974),
+      J('T2',thu,'Manly Council','9 Wood Street, Manly','MOW · EDGE',40,'Basic',null,151.2836,-33.8014),
+      J('T3',thu,'Manly Council','21 Victoria Parade, Manly','LAWNS ONLY',30,'Basic',null,151.2869,-33.7987)
+    ]
+  };
+  PROJ={byDate:{},jobs:[]};
+  // Pre-save Wed as a fully-allocated, rostered plan so the overview shows a "Ready" day.
+  try{ const wedPlan={alloc:{R_W1:'HOPPER','R_W1':'HOPPER'},helpers:{HOPPER:[{emp:'Blake',start:'07:00',end:'15:30',part:false},{emp:'Ben',start:'07:00',end:'15:30',part:false}],MOE:[{emp:'Julen',start:'07:00',end:'15:30',part:false},{emp:'Ryan',start:'07:00',end:'15:30',part:false}]},order:{}};
+    ['W1','W2'].forEach(k=>wedPlan.alloc['R'+k]='HOPPER'); ['W3','W4'].forEach(k=>wedPlan.alloc['R'+k]='MOE');
+    wedPlan._manifest=['RW1','RW2','RW3','RW4'];
+    localStorage.setItem('plan:'+wed,JSON.stringify({plan:wedPlan,version:1,updatedBy:'Blake',updatedAt:new Date().toISOString()}));
+  }catch(e){}
+}
+boot();
+</script><script>window.findSpace=async function(){var res=$('findResults');var addr=$('fAddr').value.trim();var g=geocodeText(addr);if(!addr){res.innerHTML=msgCard('Enter a customer address or suburb.');return;}if(!g){res.innerHTML=msgCard('Could not place "'+esc(addr)+'". Try a nearby suburb name.');return;}var est=parseInt($('fEst').value,10);if(!est||est<5){res.innerHTML=msgCard('Enter the estimated job time in minutes.');return;}var skill=findInput.skill,freq=findInput.freq,days=findInput.days.slice(),time=findInput.time;var coords=g.coords,area=regionForCoord(coords[0],coords[1]);var appt=time==='am'?{type:'soft',start:420,end:720}:time==='pm'?{type:'soft',start:720,end:1020}:null;window._findJobBase={area:area,skill:skill,est:est,lng:coords[0],lat:coords[1],geo:true,appt:appt,address:addr};res.innerHTML=msgCard('Searching the next 12 weeks...');var today=todayISO();var allDates=[];for(var i=1;i<=84;i++){var d=addDays(today,i);var dw=new Date(d+'T12:00:00').getDay();if(dw>=1&&dw<=5)allDates.push(d);}var recs=await Promise.all(allDates.map(function(d){return Store.get(d).catch(function(){return{plan:null};});}));var savedBy={};allDates.forEach(function(d,i){savedBy[d]=recs[i];});function allocExisting(d,sc){var map=regionVehMap(d,sc);activeJobs(d).forEach(function(j){sc.alloc[allocKey(j)]=map[j.area]||VEH()[0];});return sc;}function actualInfo(d){buildDay(d);var r=savedBy[d];var hasPlan=!!(r&&r.plan);var rostered=rosterOn(d).length>0;var sc=hasPlan?migrate(r.plan):allocExisting(d,defaultScenario(d));return{sc:sc,hasPlan:hasPlan,rostered:rostered};}function assumedInfo(d){buildDay(d);var r=savedBy[d];var hasPlan=!!(r&&r.plan);var sc;if(hasPlan){sc=migrate(r.plan);}else{sc=defaultScenario(d);seedProvisionalCrew(sc);allocExisting(d,sc);}return{sc:sc};}function bestOn(d,sc){var b=null;VEH().forEach(function(v){var r=evaluateInsert(d,v,sc,mkFindJob());if(!r||r.noCrew||!r.fit)return;if(!b||(r.addedDrive||0)<(b.addedDrive||0))b=r;});return b;}var cands=allDates.filter(function(d){var dw=new Date(d+'T12:00:00').getDay();return !days.length||days.includes(dw);});var rostered=[],planned=[],needstaff=[];cands.forEach(function(d){var ia=actualInfo(d);var gb=bestOn(d,ia.sc);if(gb){gb.kind=ia.rostered?'rostered':'planned';gb.planned=ia.hasPlan;(ia.rostered?rostered:planned).push(gb);return;}var ip=assumedInfo(d);var cb=bestOn(d,ip.sc);if(cb){cb.kind='needstaff';needstaff.push(cb);}});var byDate=function(a,b){return a.date<b.date?-1:a.date>b.date?1:((a.addedDrive||0)-(b.addedDrive||0));};rostered.sort(byDate);planned.sort(byDate);needstaff.sort(byDate);var top=rostered.concat(planned).concat(needstaff).slice(0,5);if(freq>0){top.forEach(function(o){var fut={total:0,fit:0,fails:[],prov:false};var cur=o.date;for(var k=0;k<40;k++){cur=stepDate(cur,freq);if(cur>addDays(today,84))break;var dw=new Date(cur+'T12:00:00').getDay();if(dw<1||dw>5)continue;var ia=actualInfo(cur);var r=bestOn(cur,ia.sc);if(!r){var ip=assumedInfo(cur);r=bestOn(cur,ip.sc);if(r)fut.prov=true;}fut.total++;if(r)fut.fit++;else fut.fails.push(cur);}o.future=fut;});}renderFindResults(top,{freq:freq,nRost:rostered.length,nPlan:planned.length,nNeed:needstaff.length});};window.renderFindResults=function(top,info){var res=$('findResults');if(!top.length){res.innerHTML=msgCard('No day in the next 12 weeks can fit this job, even with a full crew. Try widening the preferred days or splitting the job.');return;}var nR=(info&&info.nRost)||0,nP=(info&&info.nPlan)||0,nN=(info&&info.nNeed)||0;var parts=[];if(nR)parts.push('<b>'+nR+' available</b> (crew rostered in Deputy)');if(nP)parts.push('<b>'+nP+' planned</b> (roster not confirmed)');if(nN)parts.push(nN+' need a crew');var head=(nR||nP?parts.join(' · '):'<b>No crew rostered or planned yet.</b> These dates would work once you roster/confirm a normal crew')+'.';var h='<div class="small muted" style="margin:10px 2px">'+head+' Driving is estimated.</div>';top.forEach(function(o,i){var t=new Date(o.date+'T12:00:00');var dl=DOW[t.getDay()]+' '+t.getDate()+' '+t.toLocaleDateString('en-AU',{month:'short'});var k=o.kind;var icon=k==='rostered'?'✅ ':k==='planned'?'🗓️ ':'⚠️ ';var suffix=k==='rostered'?'':k==='planned'?' — roster not confirmed':' — needs a crew';var cls=k==='needstaff'?'warn':'';var styl=k==='planned'?' style="border-left-color:#2f6fb3"':'';var basis=k==='rostered'?'<div class="small" style="color:#1a7a43;margin-top:3px">✓ Crew rostered in Deputy for this day.</div>':k==='planned'?'<div class="small" style="color:#2f6fb3;margin-top:3px">🗓️ A crew is allocated in the saved plan, but the Deputy roster is not confirmed yet.</div>':'<div class="small" style="color:#8a6d1a;margin-top:3px">⚑ No crew rostered or planned yet — works only if you roster or confirm a normal crew.</div>';var proxTxt=o.prox==null?'first job of the day':(o.prox<1.2?'right by an existing stop ('+r1(o.prox)+' km)':r1(o.prox)+' km from the nearest stop');var warns='';if(o.specShort)warns+='<div>⛔ No specialist on '+o.veh+' that day</div>';if(o.newOver)warns+='<div>⏱ Takes '+o.veh+' over the '+MAXH()+'h allowance (~'+r1(o.afterHours)+'h)</div>';if(o.newAppt)warns+='<div>⛔ Clashes with a timed job</div>';h+='<div class="opt '+cls+'"'+styl+'><div class=oh><div class=od>'+icon+dl+suffix+'</div><div class="ov '+(o.veh==='MOE'?'M':'')+'">'+o.veh+'</div></div><div class=meta><b>+'+(o.addedDrive||0)+' min</b> driving · finishes <b>'+(o.finish!=null?fmtClock(o.finish):'?')+'</b> · '+(o.remaining>0?fmtDur(o.remaining)+' spare':'no spare')+' · '+proxTxt+'</div>'+basis+(warns?'<div class=warns>'+warns+'</div>':'')+'<button class="btn sm" style="flex:none;padding:9px 14px" data-addopt="'+i+'">Add to '+o.date+' plan</button></div>';});h+='<div class="small muted" style="margin:12px 2px;line-height:1.5">Each date is checked for <b>this job on its own</b>. Booking one uses that capacity, so two new jobs can be offered the same day but may not both fit — re-check after you add the first.</div>';res.innerHTML=h;window.__findTop=top;};document.getElementById('findRun').onclick=findSpace;</script></body></html>
