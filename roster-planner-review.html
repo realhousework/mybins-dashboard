@@ -7,6 +7,9 @@ body{margin:0;background:#f4f6f4;color:#17201a;font:15px/1.45 -apple-system,Blin
 .wrap{max-width:1180px;margin:0 auto;padding:16px 18px 70px}
 header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;border-bottom:3px solid #2e8b57;padding-bottom:12px}
 .logo{font-size:22px;font-weight:800;letter-spacing:-.02em}.logo b{color:#2e8b57}
+.homebtn{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;font-weight:700;color:#2e8b57;background:#eef3f0;border:1px solid #cfe9d9;border-radius:999px;padding:5px 12px;text-decoration:none;white-space:nowrap;-webkit-tap-highlight-color:transparent}
+.homebtn:hover{background:#e2efe8}
+.hgrp{display:flex;align-items:center;gap:11px;flex-wrap:wrap}
 .asof{font-size:12.5px;background:#e7f4ec;color:#0f7a43;border:1px solid #cfe9d9;border-radius:999px;padding:4px 12px;font-weight:700}
 .sub{color:#5b6b60;font-size:13px;margin:8px 0 2px}
 .ctl{display:flex;flex-wrap:wrap;align-items:flex-end;gap:14px;margin:16px 0 6px}
@@ -87,12 +90,59 @@ label.fl{font-size:11px;color:#5b6b60;text-transform:uppercase;font-weight:700;l
 .assist .an{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
 .assist .ah{font-size:11px;color:#5b6b60;font-weight:700}
 @media(max-width:720px){.cols{grid-template-columns:1fr}}
+/* ---- Phase 1: week view / workload / checks ---- */
+.vbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0 6px}
+.vtab{border:1px solid #cfe0d5;background:#fff;color:#2e6b47;font-weight:800;font-size:13px;border-radius:999px;padding:7px 14px;cursor:pointer}
+.vtab.on{background:#2e8b57;border-color:#2e8b57;color:#fff}
+.vbar .sp{flex:1}
+.wkhd{display:flex;gap:8px;align-items:center;margin:4px 0 10px;flex-wrap:wrap}
+.wknav{border:1px solid #cfe0d5;background:#fff;border-radius:8px;width:30px;height:30px;cursor:pointer;font-weight:800;color:#2e6b47}
+.wktitle{font-weight:800;font-size:15px}
+.wkgrid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+@media(max-width:860px){.wkgrid{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:520px){.wkgrid{grid-template-columns:1fr}}
+.wkcard{border:1px solid #e3eae5;border-radius:12px;background:#fff;padding:10px;cursor:pointer;position:relative}
+.wkcard:hover{box-shadow:0 2px 10px rgba(0,0,0,.08)}
+.wkcard .dd{position:absolute;top:10px;right:10px;width:11px;height:11px;border-radius:50%}
+.dd.g{background:#2e8b57}.dd.a{background:#e8912e}.dd.r{background:#c0392b}.dd.n{background:#b9c3bc}
+.wkcard h4{margin:0 0 1px;font-size:14px}
+.wkcard .wd{font-size:11px;color:#8a938d;font-weight:700}
+.wkcard .st{display:inline-block;font-size:10px;font-weight:800;border-radius:999px;padding:2px 7px;margin:6px 0 2px}
+.st.conf{background:#e7f4ec;color:#1a7a43}.st.draft{background:#fff3cd;color:#8a6d1a}.st.off{background:#eef1ef;color:#8a938d}
+.wkcard ul{margin:4px 0 0;padding:0;list-style:none;font-size:12px;color:#55605a}
+.wkcard li{margin:1px 0}
+.wkcard li .b{font-weight:800;color:#1c241f}
+.wkcard .iss{margin-top:6px;font-size:11.5px;line-height:1.35}
+.wkcard .iss .ri{color:#c0392b;font-weight:700}.wkcard .iss .ai{color:#8a6d1a;font-weight:700}
+.wkwl{font-size:11.5px;color:#6b756e;margin-top:10px;line-height:1.5}
+.wl{border:1px solid #e3eae5;border-radius:12px;background:#fff;padding:10px 12px;margin:8px 0}
+.wl h3{margin:0 0 6px;font-size:12px;color:#8a938d;font-weight:700}
+.wlrow{display:grid;grid-template-columns:1.3fr .9fr .9fr .7fr auto;gap:6px;align-items:center;font-size:12.5px;padding:5px 0;border-top:1px solid #f0f3f1}
+.wlrow .nm{font-weight:800}
+.wlrow .mt{color:#5b6b60}
+.wlrow .tag{font-size:10px;font-weight:800;border-radius:999px;padding:2px 8px;text-align:center}
+.tag.over{background:#fdecea;color:#c0392b}.tag.full{background:#fff3cd;color:#8a6d1a}.tag.ok{background:#e7f4ec;color:#1a7a43}.tag.light{background:#eef4ff;color:#2f6fb3}
+.ck{border:1px solid #e3d6a8;border-radius:12px;background:#fffdf5;padding:12px;margin:0 0 12px}
+.ck h3{margin:0 0 8px;font-size:14px}
+.ckday{margin:7px 0}.ckday b{font-size:13px}
+.ck .ok{color:#1a7a43;font-weight:700}
+.ck ul{margin:4px 0 0;padding-left:18px;font-size:12.5px}
+.ck li.r{color:#c0392b}.ck li.a{color:#8a6d1a}
+.ck .jump{color:#2e6b47;cursor:pointer;text-decoration:underline;font-weight:700}
+
 </style></head>
 <body><div class="wrap">
   <header>
-    <div class="logo">my<b>Bins</b> Roster Planner <span style="font-size:11px;font-weight:800;background:#fff3cd;color:#8a6d1a;border:1px solid #f0e2c4;border-radius:999px;padding:3px 9px;vertical-align:middle">REVIEW</span></div>
+    <div class="hgrp">
+      <a class="homebtn" id="opsHub" href="https://realhousework.github.io/mybins-dashboard/home.html">‹ Operations Hub</a>
+      <div class="logo">my<b>Bins</b> Roster Planner <span style="font-size:11px;font-weight:800;background:#fff3cd;color:#8a6d1a;border:1px solid #f0e2c4;border-radius:999px;padding:3px 9px;vertical-align:middle">REVIEW</span></div>
+    </div>
     <div class="asof" id="asof">loading…</div>
   </header>
+  <div id="feedwarn"></div>
+<div id="viewbar" class="vbar"><button class="vtab on" id="tabWeek">📅 Week</button><button class="vtab" id="tabDay">📋 Day</button><span class="sp"></span><button class="btn ghost sm" id="checkWeek">✓ Check the week</button></div>
+<div id="weekview"></div>
+<div id="dayview" style="display:none">
   <div class="sub">Open a day — the roster Wes normally builds is already suggested from history. Adjust for anything unusual, then save.</div>
 
   <div class="ctl">
@@ -100,13 +150,15 @@ label.fl{font-size:11px;color:#5b6b60;text-transform:uppercase;font-weight:700;l
     <div><span class="dow" id="dow"></span> <span class="rotbadge" id="rot"></span></div>
     <div class="spacer"></div>
     <button class="btn ghost sm" id="reset">Reset to suggested</button>
-    <button class="btn" id="save">Save plan</button>
+    <button class="btn ghost sm" id="copyweek">Copy last week</button><button class="btn" id="save">Save plan</button>
     <span class="saved" id="saved"></span>
   </div>
   <div class="summary" id="summary"></div>
+  <div id="workload"></div>
   <div id="mowing"></div>
   <div id="exc"></div>
   <div id="main"><div class="loading">Loading roster…</div></div>
+  </div>
   <div class="toast" id="toast"></div>
 </div>
 <script>
@@ -133,6 +185,25 @@ function rotationOf(iso){ // Monday of anchor week = W1, fortnightly
 function dowName(iso){return new Date(iso+'T12:00:00Z').toLocaleDateString('en-US',{weekday:'long',timeZone:'UTC'});}
 function mondayOf(iso){ var d=new Date(iso+'T12:00:00Z'); var dow=(d.getUTCDay()+6)%7; d.setUTCDate(d.getUTCDate()-dow); return d.toISOString().slice(0,10); }
 function shortDay(iso){ return new Date(iso+'T12:00:00Z').toLocaleDateString('en-AU',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'}); }
+// ---- Feed freshness / coverage (so the planner NEVER silently shows stale data as current) ----
+function isoToday(){ var d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function addDaysISO(iso,n){ var d=new Date(iso+'T12:00:00Z'); d.setUTCDate(d.getUTCDate()+n); return d.toISOString().slice(0,10); }
+function feedLastDate(){ var ds=(FEED&&FEED.weekDates)||[]; return ds.length?ds[ds.length-1]:((FEED&&FEED.today)||''); }
+function feedFirstDate(){ var ds=(FEED&&FEED.weekDates)||[]; return ds.length?ds[0]:((FEED&&FEED.today)||''); }
+function feedCoversDate(iso){ return !!(FEED&&FEED.byDate&&FEED.byDate[iso]); }
+function feedStale(){ var last=feedLastDate(); return !!(last && last < isoToday()); }  // feed ends before today
+// Prominent, non-dismissable warning when the feed is out of date OR the open day has no live jobs yet.
+function renderFeedWarn(){
+  var box=$('#feedwarn'); if(!box) return; var html='';
+  if(feedStale()){
+    html+='<div class="rec bad" style="margin:8px 0"><span class="ic">⚠</span><div><b>Roster feed is out of date.</b> It was last refreshed <b>'+esc(FEED.generatedAt||'(unknown)')+'</b> and only contains live Zenkit jobs up to <b>'+esc(shortDay(feedLastDate()))+'</b> — but today is <b>'+esc(shortDay(isoToday()))+'</b>. You can still plan ahead below, but any day past the feed is built from the usual roster in history, not live Zenkit jobs. Ask for a feed refresh if this persists.</div></div>';
+  }
+  if(DATE && !feedCoversDate(DATE)){
+    html+='<div class="rec warn" style="margin:8px 0"><span class="ic">!</span><div><b>No live Zenkit jobs loaded for '+esc(shortDay(DATE))+' yet.</b> This day is shown from the usual '+esc(DOW||dowName(DATE))+' ('+esc(ROT==='W1'?'Week 1':'Week 2')+') roster in history — confirm it against Zenkit before relying on it. It is NOT an empty/finished day.</div></div>';
+  }
+  box.innerHTML=html;
+  var asof=$('#asof'); if(asof){ asof.style.background=feedStale()?'#fde8e4':''; asof.style.color=feedStale()?'#8a2f1a':''; asof.style.borderColor=feedStale()?'#f3c9bf':''; }
+}
 
 /* ============ MOWING COMMITMENTS (read-only from Blake's myMowing handover) ============
    Wes sees, at the top of the day he is planning, exactly which staff and vehicles Blake has
@@ -257,16 +328,24 @@ function mowConflicts(){
 }
 
 async function boot(){
-  try{var r=await fetch('/binsplan-review.json',{cache:'no-store'}); FEED=await r.json();}
+  try{var r=await fetch('/binsplan.json',{cache:'no-store'}); FEED=await r.json();}
   catch(e){ $('#main').innerHTML='<div class="loading">Could not load the roster feed. Open through the planner login.</div>'; return; }
   $('#asof').textContent=FEED.generatedAt||'';
   var dp=$('#date');
-  var dates=(FEED.weekDates||[]); DATE = (dates.indexOf(FEED.today)>=0)?FEED.today:(dates[0]||FEED.today);
-  dp.value=DATE; dp.min=dates[0]||''; dp.max=dates[dates.length-1]||'';
+  var dates=(FEED.weekDates||[]); var today=isoToday();
+  // Default to the REAL today so Wes starts on the day he needs to plan, even if the feed is behind.
+  DATE = today || (dates.indexOf(FEED.today)>=0?FEED.today:(dates[0]||FEED.today));
+  dp.value=DATE;
+  dp.min=feedFirstDate()||today;
+  // Always allow the current week + at least the next two working weeks — a stale or single-week feed
+  // must NEVER lock Wes out of planning ahead. Reach through the Friday after next (generous margin).
+  var feedMax=feedLastDate()||today;
+  var planMax=addDaysISO(mondayOf(today), 18);
+  dp.max=(feedMax>planMax)?feedMax:planMax;
   dp.onchange=function(){ DATE=dp.value; loadDay(); };
   $('#save').onclick=function(){ doSave(); };
   $('#reset').onclick=async function(){ if(DIRTY && !confirm('Clear your changes and reset to the suggested roster?\n\nAnything you have moved or reassigned will be lost.')) return; STATE=suggested(); STATE.shifts=STATE.shifts||[]; STATE.tray=STATE.tray||[]; STATE.shared=STATE.shared||{}; CONF_RUN={}; CONF_VEH={}; buildSuggestions(); try{ await applyLearning(); }catch(e){} DIRTY=false; CONFLICT=null; render(); toast('Reset to the suggested roster'); };
-  loadDay();
+  initViews();
 }
 
 function tmplKey(){return DOW+'|'+ROT;}
@@ -338,6 +417,7 @@ function migrateShared(){ var m=sharedMap(); var seen={};
 async function loadDay(){
   DOW=dowName(DATE); ROT=rotationOf(DATE);
   $('#dow').textContent=DOW; $('#rot').textContent=(ROT==='W1'?'Week 1':'Week 2')+' rotation';
+  renderFeedWarn();
   // try load saved plan for this exact date
   STATE=null; VERSION=0; var fromSaved=false;
   try{ var r=await fetch('/api/roster-review/'+DATE,{cache:'no-store'}); if(r.ok){ var j=await r.json(); if(j.roster){ STATE=j.roster; VERSION=j.version||0; fromSaved=true; } } }catch(e){}
@@ -641,7 +721,7 @@ function wire(){
   document.querySelectorAll('[data-hv]').forEach(function(sel){sel.onchange=function(){var pr=sel.dataset.hv.split('|');setHelperVeh(pr[0],+pr[1],sel.value);};});
   document.querySelectorAll('[data-hh]').forEach(function(inp){inp.onchange=function(){var pr=inp.dataset.hh.split('|');setHelperHours(pr[0],+pr[1],inp.value);};
     inp.onclick=function(e){e.stopPropagation();};inp.onkeydown=function(e){if(e.key==='Enter'){inp.blur();}};});
-  var ae=$('#addemp');if(ae)ae.onclick=function(e){e.stopPropagation();var al=allocatedPeople();var free=(FEED.staff||[]).filter(function(n){return !al[n];});var busy=(FEED.staff||[]).filter(function(n){return al[n];});var items=[];if(free.length){items.push({hd:'Add employee'});free.forEach(function(n){items.push({act:'addemp:'+n,label:n});});}else{items.push({hd:'Everyone is already on today\u2019s roster'});}if(busy.length){items.push({hd:'Already working \u2014 add for another vehicle'});busy.forEach(function(n){items.push({act:'addemp:'+n,label:'\uFF0B '+n});});}openMenu(e.clientX,e.clientY,items);};
+  var ae=$('#addemp');if(ae)ae.onclick=function(e){e.stopPropagation();var al=allocatedPeople();var free=(FEED.staff||[]).filter(function(n){return !al[n];});var busy=(FEED.staff||[]).filter(function(n){return al[n];});var items=[];if(free.length){items.push({hd:'Add employee'});free.forEach(function(n){items.push({act:'addemp:'+n,label:n});});}else{items.push({hd:'Everyone is already on today’s roster'});}if(busy.length){items.push({hd:'Already working — add for another vehicle'});busy.forEach(function(n){items.push({act:'addemp:'+n,label:'＋ '+n});});}openMenu(e.clientX,e.clientY,items);};
 }
 
 // Serialise ONLY the deliberate human decisions. Automatic allocations Wes left untouched are NOT here, so
@@ -662,6 +742,150 @@ async function doSave(forceBase){
   }catch(e){toast('Save failed — check your connection');}
   SAVING=false;$('#save').disabled=false;
 }
+/* ===================== PHASE 1: WEEK VIEW / CHECK / COPY / WORKLOAD ===================== */
+var CURWEEK=0, WEEKCACHE={};
+var NSW_HOL={'2026-12-25':'Christmas Day','2026-12-26':'Boxing Day','2026-12-28':'Boxing Day (obs)','2027-01-01':"New Year's Day",'2027-01-26':'Australia Day'};
+var REVIEW_API='/api/roster-review/';
+function calF(){ return (FEED.capacity&&FEED.capacity.calFactor)||0.5; }
+function runsOn(date){ return (FEED.byDate&&FEED.byDate[date])||[]; }
+function tmplKeyOf(date){ return dowName(date)+'|'+rotationOf(date); }
+function runByIdOn(date,id){ return runsOn(date).find(function(r){return r.id===id;}); }
+function suggestedOn(date){
+  var t=(FEED.template&&FEED.template[tmplKeyOf(date)])||{shifts:[]};
+  var due=runsOn(date), used={};
+  var shifts=(t.shifts||[]).map(function(s){ var rs=[]; (s.runIds||[]).forEach(function(id){ if(runByIdOn(date,id)){ rs.push(id); used[id]=1; } }); return {veh:s.veh,who:s.who,runs:rs}; });
+  var tray=due.filter(function(r){return !used[r.id];}).map(function(r){return r.id;});
+  return {shifts:shifts,tray:tray,shared:{}};
+}
+function isMoved(r){ return r.type==='IN'||r.type==='OUT'; }
+function isClean(r){ return r.type==='CLEAN'; }
+function runPeople(state,id){ var out=[]; (state.shifts||[]).forEach(function(s){ if((s.runs||[]).indexOf(id)>=0 && s.who && out.indexOf(s.who)<0) out.push(s.who); }); ((state.shared||{})[id]||[]).forEach(function(h){ if(h.emp && out.indexOf(h.emp)<0) out.push(h.emp); }); return out; }
+function workloadOf(state,date){ var out={}, cf=calF();
+  function row(e){ return out[e]=out[e]||{moved:0,cleaned:0,bins:0,hours:0,runs:0}; }
+  (state.shifts||[]).forEach(function(s){ if(!s.who) return; var o=row(s.who);
+    (s.runs||[]).forEach(function(id){ var r=runByIdOn(date,id); if(!r) return; o.runs++;
+      var share=Math.max(1,runPeople(state,id).length);
+      o.moved+=isMoved(r)?(r.bins||0):0; o.cleaned+=isClean(r)?(r.bins||0):0; o.bins+=(r.bins||0);
+      o.hours+=((r.ph||0)*cf)/share; }); });
+  var m=state.shared||{}; Object.keys(m).forEach(function(id){ var r=runByIdOn(date,id); if(!r) return; var share=Math.max(1,runPeople(state,id).length);
+    (m[id]||[]).forEach(function(h){ if(!h.emp) return; var isLead=false; (state.shifts||[]).forEach(function(s){ if(s.who===h.emp && (s.runs||[]).indexOf(id)>=0) isLead=true; }); if(isLead) return; var o=row(h.emp); o.runs++; o.hours+=((r.ph||0)*cf)/share; var part=Math.round((r.bins||0)/share); o.bins+=part; if(isMoved(r)) o.moved+=part; else if(isClean(r)) o.cleaned+=part; }); });
+  return out;
+}
+function hoursTag(h){ if(h>8.8) return {c:'over',t:'over'}; if(h>=7.2) return {c:'full',t:'full'}; if(h<4.3) return {c:'light',t:'light'}; return {c:'ok',t:'ok'}; }
+function issuesOf(state,date){ var out=[], due=runsOn(date); if(!due.length) return out;
+  var placed={}; (state.shifts||[]).forEach(function(s){(s.runs||[]).forEach(function(id){placed[id]=(placed[id]||0)+1;});});
+  var un=due.filter(function(r){return !placed[r.id];});
+  if(un.length) out.push({sev:'r',text:un.length+' job'+(un.length>1?'s':'')+' not allocated ('+un.slice(0,3).map(function(r){return r.short||r.name;}).join(', ')+(un.length>3?'…':'')+')'});
+  var dup=Object.keys(placed).filter(function(id){return placed[id]>1;});
+  if(dup.length) out.push({sev:'r',text:dup.length+' job'+(dup.length>1?'s':'')+' given to more than one person'});
+  var whoC={}; (state.shifts||[]).forEach(function(s){ if(s.who) whoC[s.who]=(whoC[s.who]||0)+1; });
+  Object.keys(whoC).forEach(function(w){ if(whoC[w]>1) out.push({sev:'a',text:first(w)+' is on '+whoC[w]+' separate cards — check that is intended'}); });
+  var veh={}; (state.shifts||[]).forEach(function(s){ if(s.veh&&s.who) (veh[s.veh]=veh[s.veh]||{})[s.who]=1; });
+  var sh=state.shared||{}; Object.keys(sh).forEach(function(id){ (sh[id]||[]).forEach(function(h){ if(h.veh&&h.emp) (veh[h.veh]=veh[h.veh]||{})[h.emp]=1; }); });
+  Object.keys(veh).forEach(function(v){ var n=Object.keys(veh[v]).length; if(n>2) out.push({sev:'r',text:v+' has '+n+' people — max 2 per vehicle'}); });
+  var wl=workloadOf(state,date); Object.keys(wl).forEach(function(e){ if(wl[e].hours>8.9) out.push({sev:'a',text:first(e)+' ~'+wl[e].hours.toFixed(1)+'h estimated — may not fit a normal day'}); });
+  due.forEach(function(r){ if(r.type!=='CLEAN'||!r.clean) return; var c=r.clean; var unusual=(c.onceoff||0)+(c.catchup||0); if(unusual>=15) out.push({sev:'a',runId:r.id,text:(r.short||r.name)+': '+unusual+' once-off/catch-up cleans — may need help'}); });
+  return out;
+}
+function dayStatus(date,state,saved){ var due=runsOn(date); if(!due.length) return 'n'; var iss=issuesOf(state,date); if(iss.some(function(i){return i.sev==='r';})) return 'r'; if(iss.length||!saved) return 'a'; return 'g'; }
+function weeksList(){ var ds=(FEED.weekDates||[]).slice(), mons={}; ds.forEach(function(d){ mons[mondayOf(d)]=1; }); return Object.keys(mons).sort().map(function(mon){ var days=[]; for(var i=0;i<5;i++) days.push(addDaysISO(mon,i)); return {mon:mon,days:days}; }); }
+async function fetchDayState(date){ if(WEEKCACHE[date]) return WEEKCACHE[date];
+  var saved=false,version=0,state=null;
+  try{ var r=await fetch(REVIEW_API+date,{cache:'no-store'}); if(r.ok){ var j=await r.json(); if(j.roster){ state=j.roster; version=j.version||0; saved=true; } } }catch(e){}
+  if(!state) state=suggestedOn(date);
+  state.shifts=state.shifts||[]; state.shared=state.shared||{};
+  return WEEKCACHE[date]={state:state,saved:saved,version:version};
+}
+async function renderWeek(){
+  var wl=weeksList(); if(!wl.length){ $('#weekview').innerHTML='<div class="loading">No feed dates.</div>'; return; }
+  if(CURWEEK>=wl.length) CURWEEK=wl.length-1; if(CURWEEK<0) CURWEEK=0;
+  var wk=wl[CURWEEK];
+  $('#weekview').innerHTML='<div class="loading">Preparing the week…</div>';
+  var recs=await Promise.all(wk.days.map(function(d){return fetchDayState(d);}));
+  var cards='', wkTotals={};
+  wk.days.forEach(function(d,i){
+    var rec=recs[i], due=runsOn(d), st=rec.state;
+    var allocated=0; (st.shifts||[]).forEach(function(s){allocated+=(s.runs||[]).length;});
+    var un=Math.max(0,due.length-allocated);
+    var status=dayStatus(d,st,rec.saved), hol=NSW_HOL[d];
+    var wk1=workloadOf(st,d); Object.keys(wk1).forEach(function(e){ var a=wkTotals[e]=wkTotals[e]||{hours:0}; a.hours+=wk1[e].hours; });
+    var iss=due.length?issuesOf(st,d):[];
+    var issHtml;
+    if(!due.length) issHtml='<div class="iss"><span class="ai">'+esc(hol||'No runs due')+' — non-working day</span></div>';
+    else { var rr=iss.filter(function(x){return x.sev==='r';}), aa=iss.filter(function(x){return x.sev==='a';});
+      if(rr.length||aa.length) issHtml='<div class="iss">'+rr.slice(0,2).map(function(x){return '<div class="ri">• '+esc(x.text)+'</div>';}).join('')+aa.slice(0,2).map(function(x){return '<div class="ai">• '+esc(x.text)+'</div>';}).join('')+'</div>';
+      else issHtml='<div class="iss"><span class="ai" style="color:#1a7a43">• looks ready</span></div>';
+    }
+    var stTag=!due.length?'<span class="st off">non-working</span>':(rec.saved?'<span class="st conf">confirmed v'+rec.version+'</span>':'<span class="st draft">draft from history</span>');
+    cards+='<div class="wkcard" data-day="'+d+'"><span class="dd '+status+'"></span><div class="wd">'+esc(dowName(d))+'</div><h4>'+esc(shortDay(d))+'</h4>'+stTag+
+      (due.length?('<ul><li><span class="b">'+(st.shifts||[]).length+'</span> staff · <span class="b">'+due.length+'</span> runs</li><li><span class="b">'+allocated+'</span> allocated'+(un?(' · <span class="b" style="color:#c0392b">'+un+'</span> unassigned'):'')+'</li></ul>'):'')+
+      issHtml+'</div>';
+  });
+  var rot=rotationOf(wk.mon)==='W1'?'Week 1':'Week 2';
+  var head='<div class="wkhd"><button class="wknav" id="wprev">‹</button><div class="wktitle">'+esc(shortDay(wk.mon))+' – '+esc(shortDay(wk.days[4]))+' · '+rot+'</div><button class="wknav" id="wnext">›</button></div>';
+  var names=Object.keys(wkTotals).sort(function(a,b){return wkTotals[b].hours-wkTotals[a].hours;});
+  var roll=names.length?('<div class="wkwl"><b>Week load (estimated):</b> '+names.slice(0,8).map(function(n){return esc(first(n))+' ~'+wkTotals[n].hours.toFixed(0)+'h';}).join(' · ')+'</div>'):'';
+  $('#weekview').innerHTML=head+'<div class="wkgrid">'+cards+'</div>'+roll;
+  Array.prototype.forEach.call(document.querySelectorAll('.wkcard'),function(c){ c.onclick=function(){ showDay(c.dataset.day); }; });
+  var wp=$('#wprev'),wn=$('#wnext'); if(wp)wp.onclick=function(){ if(CURWEEK>0){CURWEEK--;renderWeek();} }; if(wn)wn.onclick=function(){ if(CURWEEK<weeksList().length-1){CURWEEK++;renderWeek();} };
+}
+async function checkWeek(){
+  var wl=weeksList(), wk=wl[CURWEEK]||wl[0]; if(!wk) return;
+  var ex=$('#ckbox'); if(ex) ex.remove();
+  $('#weekview').insertAdjacentHTML('afterbegin','<div class="ck" id="ckbox"><div class="loading">Checking…</div></div>');
+  var recs=await Promise.all(wk.days.map(function(d){return fetchDayState(d);}));
+  var html='<h3>✓ Check the week — '+esc(shortDay(wk.mon))+' to '+esc(shortDay(wk.days[4]))+'</h3>', anyIss=false;
+  wk.days.forEach(function(d,i){ var due=runsOn(d); if(!due.length) return; var st=recs[i].state, iss=issuesOf(st,d);
+    if(!iss.length){ html+='<div class="ckday"><b>'+esc(shortDay(d))+'</b> — <span class="ok">all clear</span></div>'; return; }
+    anyIss=true; html+='<div class="ckday"><b>'+esc(shortDay(d))+'</b><ul>'+iss.map(function(x){return '<li class="'+x.sev+'">'+esc(x.text)+' <span class="jump" data-j="'+d+'">open</span></li>';}).join('')+'</ul></div>';
+  });
+  if(!anyIss) html='<h3>✓ Check the week</h3><div class="ckday" style="color:#1a7a43;font-weight:700">Nothing missing or doubled up this week. Ready to finalise.</div>';
+  html+='<div style="margin-top:8px"><button class="btn ghost sm" id="ckclose">Close</button></div>';
+  $('#ckbox').innerHTML=html;
+  Array.prototype.forEach.call(document.querySelectorAll('[data-j]'),function(b){ b.onclick=function(){ showDay(b.dataset.j); }; });
+  var cc=$('#ckclose'); if(cc) cc.onclick=function(){ var b=$('#ckbox'); if(b)b.remove(); };
+}
+async function copyLastWeek(){
+  if(!DATE) return;
+  if((VERSION>0||DIRTY) && !confirm('Replace the current plan for '+shortDay(DATE)+" with last week's staff & area arrangement, applied to THIS week's actual Zenkit jobs?\n\nYour current allocations for this day will be replaced.")) return;
+  var prev=addDaysISO(DATE,-14), src=null, label='last '+dowName(DATE)+' ('+rotLabel()+')';
+  var r=await fetch(REVIEW_API+prev,{cache:'no-store'}).then(function(x){return x.ok?x.json():null;}).catch(function(){return null;});
+  if(r&&r.roster) src=r.roster;
+  if(!src){ var p7=addDaysISO(DATE,-7); var r2=await fetch(REVIEW_API+p7,{cache:'no-store'}).then(function(x){return x.ok?x.json():null;}).catch(function(){return null;}); if(r2&&r2.roster){ src=r2.roster; label='last week ('+(rotationOf(p7)==='W1'?'Week 1':'Week 2')+' rotation — cleans may differ)'; } }
+  if(!src){ toast('No saved roster for the previous '+dowName(DATE)+' yet — keeping the usual suggestion.'); return; }
+  var due=dueRuns(), dueById={}; due.forEach(function(x){dueById[x.id]=x;});
+  var carried=0,dropped=0;
+  var shifts=(src.shifts||[]).map(function(s){ var rs=(s.runs||[]).filter(function(id){ if(dueById[id]){carried++;return true;} dropped++; return false; }); return {veh:s.veh,who:s.who,runs:rs}; });
+  var placed={}; shifts.forEach(function(s){(s.runs||[]).forEach(function(id){placed[id]=1;});});
+  var tray=due.filter(function(x){return !placed[x.id];}).map(function(x){return x.id;});
+  var shared={}; var sm=src.shared||{}; Object.keys(sm).forEach(function(id){ if(dueById[id]) shared[id]=sm[id]; });
+  STATE={shifts:shifts,tray:tray,shared:shared,crews:src.crews||{}}; DIRTY=true; STATE._fromSaved=false;
+  CONF_RUN={}; CONF_VEH={}; (src.learn||[]).forEach(function(e){if(e&&e.runKey&&e.who)CONF_RUN[e.runKey]=e.who;}); (src.learnVeh||[]).forEach(function(e){if(e&&e.who&&e.veh)CONF_VEH[e.who]=e.veh;});
+  buildSuggestions(); migrateShared(); render();
+  toast('Copied '+label+': '+carried+' run'+(carried!==1?'s':'')+' carried · '+tray.length+' unassigned'+(dropped?(' · '+dropped+' no longer due'):''));
+}
+function renderWorkload(){ var box=$('#workload'); if(!box||!STATE) return;
+  var wl=workloadOf(STATE,DATE), names=Object.keys(wl).sort(function(a,b){return wl[b].hours-wl[a].hours;});
+  if(!names.length){ box.innerHTML=''; return; }
+  var rows=names.map(function(n){ var o=wl[n], tg=hoursTag(o.hours);
+    return '<div class="wlrow"><span class="nm">'+esc(first(n))+'</span><span class="mt">'+o.moved+' moved</span><span class="mt">'+o.cleaned+' cleaned</span><span class="mt">~'+o.hours.toFixed(1)+'h</span><span class="tag '+tg.c+'">'+tg.t+'</span></div>';
+  }).join('');
+  box.innerHTML='<div class="wl"><h3>Workload — estimated (moved = In/Out bins · cleaned = Clean bins · hours calibrated, driving not included)</h3>'+rows+'</div>';
+}
+function showDay(date){ if(date){ DATE=date; var dp=$('#date'); if(dp)dp.value=date; } $('#weekview').style.display='none'; $('#dayview').style.display=''; var tw=$('#tabWeek'),td=$('#tabDay'); if(tw)tw.classList.remove('on'); if(td)td.classList.add('on'); loadDay(); }
+function showWeek(){ WEEKCACHE={}; $('#dayview').style.display='none'; $('#weekview').style.display=''; var tw=$('#tabWeek'),td=$('#tabDay'); if(td)td.classList.remove('on'); if(tw)tw.classList.add('on'); renderWeek(); }
+function initViews(){
+  var cw=$('#copyweek'); if(cw) cw.onclick=function(){ copyLastWeek(); };
+  var tw=$('#tabWeek'); if(tw) tw.onclick=function(){ showWeek(); };
+  var td=$('#tabDay'); if(td) td.onclick=function(){ showDay(); };
+  var ck=$('#checkWeek'); if(ck) ck.onclick=function(){ checkWeek(); };
+  var wl=weeksList(), tmon=mondayOf(isoToday()); CURWEEK=0; wl.forEach(function(w,i){ if(w.mon===tmon) CURWEEK=i; });
+  showWeek();
+}
+var _origRender=render; render=function(){ _origRender(); try{ renderWorkload(); }catch(e){} };
+
 boot();
+// Operations Hub: warn before leaving with unsaved changes.
+(function(){var h=document.getElementById('opsHub');if(h)h.addEventListener('click',function(e){if(typeof DIRTY!=='undefined'&&DIRTY&&!confirm('You have unsaved changes to this roster. Leave and lose them?'))e.preventDefault();});})();
 </script>
 </body></html>
