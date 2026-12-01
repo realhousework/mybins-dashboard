@@ -115,6 +115,39 @@ label.fl{font-size:11px;color:#5b6b60;text-transform:uppercase;font-weight:700;l
 .wkcard .iss{margin-top:6px;font-size:11.5px;line-height:1.35}
 .wkcard .iss .ri{color:#c0392b;font-weight:700}.wkcard .iss .ai{color:#8a6d1a;font-weight:700}
 .wkwl{font-size:11.5px;color:#6b756e;margin-top:10px;line-height:1.5}
+/* Cleaner weekly day cards (glance first, detail on demand) */
+.wkgrid2{display:grid;grid-template-columns:repeat(5,1fr);gap:14px}
+@media(max-width:900px){.wkgrid2{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:520px){.wkgrid2{grid-template-columns:1fr}}
+.dcard{border:1px solid #e6ece8;border-radius:14px;background:#fff;padding:15px 15px 13px;cursor:pointer;position:relative;transition:box-shadow .15s,border-color .15s}
+.dcard:hover{box-shadow:0 3px 14px rgba(0,0,0,.09);border-color:#d7e2db}
+.dcard.off{background:#fafbfa;cursor:default}
+.dcard .top{display:flex;align-items:center;gap:10px}
+.dcard .dot{width:14px;height:14px;border-radius:50%;flex:none}
+.dcard .dot.g{background:#2e8b57}.dcard .dot.a{background:#e8912e}.dcard .dot.r{background:#c0392b}.dcard .dot.n{background:#cfd8d2}
+.dcard .wd{font-size:14.5px;font-weight:800;color:#1c241f;line-height:1.05}
+.dcard .dt{font-size:11px;color:#8a938d;font-weight:600;margin-top:1px}
+.dcard .sw{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.03em;padding:3px 9px;border-radius:999px;white-space:nowrap}
+.dcard .sw.g{background:#e7f4ec;color:#1a7a43}.dcard .sw.a{background:#fff3cd;color:#8a6d1a}.dcard .sw.r{background:#fdeae6;color:#b33520}.dcard .sw.n{background:#eef1ef;color:#8a938d}
+.dcard .mid{margin:14px 0 2px;color:#55605a;font-size:12.5px}
+.dcard .mid .num{font-size:19px;font-weight:800;color:#1c241f}
+.dcard .mid .sep{color:#c4cec7;margin:0 7px}
+.dcard .foot{margin-top:11px;min-height:20px}
+.dcard .pill{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:700;padding:3px 10px;border-radius:999px;border:1px solid transparent}
+.dcard .pill.warn{background:#fdeeea;color:#b33520;border-color:#f3cfc6;cursor:pointer}
+.dcard .pill.warn:hover{background:#fbe2db}
+.dcard .pill.ok{background:#eef6f0;color:#1a7a43}
+.dcard .pill.muted{background:#f0f3f1;color:#8a938d}
+.dcard .issbody{margin-top:10px;font-size:11.5px;line-height:1.55;border-top:1px dashed #e6ece8;padding-top:9px}
+.dcard .issbody div{margin:2px 0}
+.dcard .issbody .ri{color:#c0392b;font-weight:700}.dcard .issbody .ai{color:#8a6d1a;font-weight:700}
+.wkexp{margin-top:16px;border:1px solid #e6ece8;border-radius:12px;background:#fbfdfc}
+.wkexp summary{cursor:pointer;padding:11px 15px;font-weight:700;font-size:13px;color:#39433d;list-style:none;user-select:none}
+.wkexp summary::-webkit-details-marker{display:none}
+.wkexp summary:before{content:'▸';margin-right:9px;color:#8a938d;font-size:11px}
+.wkexp[open] summary:before{content:'▾'}
+.wkexp .xbody{padding:2px 15px 13px;font-size:12.5px;color:#55605a;line-height:1.8}
+.wkexp .xbody .pn{font-weight:700;color:#1c241f}
 .wl{border:1px solid #e3eae5;border-radius:12px;background:#fff;padding:10px 12px;margin:8px 0}
 .wl h3{margin:0 0 6px;font-size:12px;color:#8a938d;font-weight:700}
 .wlrow{display:grid;grid-template-columns:1.3fr .9fr .9fr .7fr auto;gap:6px;align-items:center;font-size:12.5px;padding:5px 0;border-top:1px solid #f0f3f1}
@@ -902,26 +935,34 @@ async function renderWeek(){
     due.forEach(function(r){ if(placedW[r.id]) return; if((rec.sugg&&rec.sugg[r.id])||tmplS[r.id]) suggN++; else un++; });
     var status=due.length?dayStatus(d,st,rec.sugg):'n', hol=NSW_HOL[d];
     if(due.length){ nWork++; if(status==='g')nG++; else if(status==='a')nA++; else nR++; }
-    var w1=workloadOf(st,d); Object.keys(w1).forEach(function(e){ var a=wkTotals[e]=wkTotals[e]||{hours:0}; a.hours+=w1[e].hours; });
+    var w1=workloadOf(st,d); var dayH=0; Object.keys(w1).forEach(function(e){ var a=wkTotals[e]=wkTotals[e]||{hours:0}; a.hours+=w1[e].hours; dayH+=w1[e].hours; });
     var iss=due.length?issuesOf(st,d,rec.sugg):{red:[],amber:[]};
-    var issHtml;
-    if(!due.length) issHtml='<div class="iss"><span class="ai">'+esc(hol||'No runs due')+' — non-working day</span></div>';
-    else if(iss.red.length||iss.amber.length) issHtml='<div class="iss">'+iss.red.slice(0,2).map(function(x){return '<div class="ri">• '+esc(x)+'</div>';}).join('')+iss.amber.slice(0,2).map(function(x){return '<div class="ai">• '+esc(x)+'</div>';}).join('')+'</div>';
-    else issHtml='<div class="iss"><span class="ai" style="color:#1a7a43">• ready</span></div>';
-    var stTag=!due.length?'<span class="st off">non-working</span>':(status==='g'?'<span class="st conf">ready'+(rec.saved?' · saved':'')+'</span>':(rec.saved?'<span class="st draft">saved · needs work</span>':'<span class="st draft">prepared draft</span>'));
-    cards+='<div class="wkcard" data-day="'+d+'"><span class="dd '+status+'"></span><div class="wd">'+esc(dowName(d))+'</div><h4>'+esc(shortDay(d))+'</h4>'+stTag+
-      (due.length?('<ul><li><span class="b">'+(st.shifts||[]).length+'</span> staff · <span class="b">'+due.length+'</span> runs</li><li><span class="b">'+allocated+'</span> allocated'+(suggN?(' · <span class="b" style="color:#8a6d1a">'+suggN+'</span> suggested'):'')+(un?(' · <span class="b" style="color:#c0392b">'+un+'</span> unassigned'):'')+'</li></ul>'):'')+
-      issHtml+'</div>';
+    var staffN=(st.shifts||[]).length, nIss=iss.red.length+iss.amber.length;
+    var sword,scls;
+    if(!due.length){ sword='Non-working'; scls='n'; }
+    else if(status==='g'){ sword=rec.saved?'Ready · saved':'Ready'; scls='g'; }
+    else if(status==='r'){ sword='Missing work'; scls='r'; }
+    else { sword=rec.saved?'Needs work':'Draft'; scls='a'; }
+    var footHtml;
+    if(!due.length) footHtml='<span class="pill muted">'+esc(hol||'No runs due')+'</span>';
+    else if(nIss) footHtml='<span class="pill warn" data-iss="'+d+'">⚠ '+nIss+(nIss>1?' to check':' to check')+'</span>'+(un?(' <span class="pill muted">'+un+' unassigned</span>'):'');
+    else footHtml='<span class="pill ok">✓ ready</span>';
+    var issBody=(due.length&&nIss)?('<div class="issbody" id="iss_'+d+'" hidden>'+iss.red.map(function(x){return '<div class="ri">• '+esc(x)+'</div>';}).join('')+iss.amber.map(function(x){return '<div class="ai">• '+esc(x)+'</div>';}).join('')+'<div style="margin-top:6px;color:#6b756e">Tap the card to open this day →</div></div>'):'';
+    cards+='<div class="dcard'+(due.length?'':' off')+'" data-day="'+d+'">'+
+      '<div class="top"><span class="dot '+status+'"></span><div><div class="wd">'+esc(dowName(d))+'</div><div class="dt">'+esc(shortDay(d))+'</div></div><span style="flex:1"></span><span class="sw '+scls+'">'+esc(sword)+'</span></div>'+
+      (due.length?('<div class="mid"><span class="num">'+staffN+'</span> staff<span class="sep">·</span><span class="num">~'+dayH.toFixed(0)+'h</span> work<span class="sep">·</span><span class="num">'+due.length+'</span> runs</div>'):'<div class="mid" style="color:#9aa39d">—</div>')+
+      '<div class="foot">'+footHtml+'</div>'+issBody+'</div>';
   });
   var banner;
   if(nWork===0) banner='<div class="wkready n">No working days in this week.</div>';
   else if(nG===nWork) banner='<div class="wkready g">✓ Week ready — all '+nWork+' days allocated and checks passed. Review &amp; save.</div>';
   else banner='<div class="wkready '+(nR?'r':'a')+'">'+nG+' ready · '+nA+' need attention'+(nR?(' · '+nR+' missing work'):'')+'. Open the amber/red days to finish.</div>';
   var names=Object.keys(wkTotals).sort(function(a,b){return wkTotals[b].hours-wkTotals[a].hours;});
-  var roll=names.length?('<div class="wkwl"><b>Week load (estimated, excl. driving):</b> '+names.slice(0,8).map(function(n){return esc(first(n))+' ~'+wkTotals[n].hours.toFixed(0)+'h';}).join(' · ')+'</div>'):'';
-  $('#weekview').innerHTML=weekBarHtml(wk)+banner+'<div class="wkgrid">'+cards+'</div>'+roll;
+  var roll=names.length?('<details class="wkexp"><summary>Week load per person (estimated, incl. driving)</summary><div class="xbody">'+names.map(function(n){return '<span class="pn">'+esc(first(n))+'</span> ~'+wkTotals[n].hours.toFixed(0)+'h';}).join(' &nbsp;·&nbsp; ')+'</div></details>'):'';
+  $('#weekview').innerHTML=weekBarHtml(wk)+banner+'<div class="wkgrid2">'+cards+'</div>'+roll;
   wireWeekBar();
-  Array.prototype.forEach.call(document.querySelectorAll('.wkcard'),function(c){ c.onclick=function(){ showDay(c.dataset.day); }; });
+  Array.prototype.forEach.call(document.querySelectorAll('.dcard'),function(c){ c.onclick=function(){ if(c.classList.contains('off')) return; showDay(c.dataset.day); }; });
+  Array.prototype.forEach.call(document.querySelectorAll('.pill.warn'),function(p){ p.onclick=function(e){ e.stopPropagation(); var b=document.getElementById('iss_'+p.dataset.iss); if(b) b.hidden=!b.hidden; }; });
 }
 function weekBarHtml(wk){ var rot=rotationOf(wk.mon)==='W1'?'Week 1':'Week 2';
   return '<div class="wkhd"><button class="wknav" id="wprev">‹</button><div class="wktitle">'+esc(shortDay(wk.mon))+' – '+esc(shortDay(wk.days[4]))+' · '+rot+'</div><button class="wknav" id="wnext">›</button>'+
@@ -1116,7 +1157,7 @@ var _origRender=render; render=function(){ _origRender(); try{ renderWorkload();
 var ZONE_AREA='MOSMAN';
 var ZONE_KEY='2099-12-31';
 var ZONEMAP={};
-var ZONES_ON=true;
+var ZONES_ON=false;   // Mosman virtual zoning OFF by default — normal approach is Zenkit's own area/zone structure. Wes can opt in via the toggle.
 var ZONE_DRAFT=true;            // zones are a DRAFT until Wes confirms them
 var ZONE_VER=0;
 var ZONE_SEED={
@@ -1158,9 +1199,9 @@ function zApply(){
   FEED.byDate=nb;
 }
 async function zLoad(){
-  try{ var r=await fetch(REVIEW_API+ZONE_KEY,{cache:'no-store'}); if(r.ok){ var j=await r.json(); if(j&&j.roster&&j.roster.zones){ ZONEMAP=j.roster.zones; ZONES_ON=j.roster.on!==false; ZONE_DRAFT=j.roster.draft!==false; ZONE_VER=j.version||0; return; } } }catch(e){}
+  try{ var r=await fetch(REVIEW_API+ZONE_KEY,{cache:'no-store'}); if(r.ok){ var j=await r.json(); if(j&&j.roster&&j.roster.zones){ ZONEMAP=j.roster.zones; ZONES_ON=j.roster.on===true; ZONE_DRAFT=j.roster.draft!==false; ZONE_VER=j.version||0; return; } } }catch(e){}
   ZONEMAP={}; Object.keys(ZONE_SEED).forEach(function(z){ ZONE_SEED[z].forEach(function(st){ ZONEMAP[st]=+z; }); });
-  ZONES_ON=true; ZONE_DRAFT=true; ZONE_VER=0;
+  ZONES_ON=false; ZONE_DRAFT=true; ZONE_VER=0;
 }
 async function zSave(){ try{ var r=await fetch(REVIEW_API+ZONE_KEY,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({roster:{__zonecfg:true,zones:ZONEMAP,on:ZONES_ON,draft:ZONE_DRAFT},baseVersion:ZONE_VER})}); var j=await r.json(); if(j&&j.ok){ ZONE_VER=j.version; return true; } if(j&&j.error==='conflict'){ ZONE_VER=j.currentVersion; return await zSave(); } }catch(e){} return false; }
 function zAllStreets(){ var m={}; (FEED.runs||[]).forEach(function(r){ if(!zIsZoneArea(r.runKey)) return; (r.stops||[]).forEach(function(s){ var st=zNormStreet(s.addr); var b=0;(s.jobs||[]).forEach(function(j){b+=(j.bins||0);}); m[st]=(m[st]||0)+b; }); });
@@ -1185,6 +1226,7 @@ function zOpenEditor(){
   var html='<div class="zmodal-bg" id="zmodalbg"></div><div class="zmodal" id="zmodal">'+
     '<div class="zhd"><b>Mosman zones</b> '+(ZONE_DRAFT?'<span class="zdraft">DRAFT</span>':'<span class="zconf">confirmed</span>')+' — tap <b>Z1</b> / <b>Z2</b> to move a street, or <b>—</b> to leave it unzoned. Stored in our own system; <b>Zenkit is never changed.</b>'+
       '<button class="zx" id="zclose">✕</button></div>'+
+    '<div class="zoptnote" style="font-size:11.5px;color:#6b756e;margin:2px 0 6px">Optional — <b>off by default</b>. Normally Mosman runs as a single area and the planner uses Zenkit’s own zones (North Sydney, Manly B3–B7, Warringah, Pittwater) for areas that are already split. Only turn this on if you want to split Mosman between two people.</div>'+
     '<label class="ztoggle"><input type="checkbox" id="zon"'+(ZONES_ON?' checked':'')+'> Split Mosman into zones</label>'+
     '<div class="zbal"><div class="zbalbar"><span class="zb1" style="width:'+pct1+'%"></span><span class="zb2" style="width:'+pct2+'%"></span></div>'+
       '<div class="zbaltxt">Zone 1 <b>'+z1b+'</b> bins ('+pct1+'%) · Zone 2 <b>'+z2b+'</b> ('+pct2+'%)'+(uz.length?' · <span class="zwarn">Unzoned '+uzb+'</span>':'')+' — balance across the fortnight; a single day can still look uneven, so move streets to match how the boys actually work.</div></div>'+
@@ -1256,25 +1298,51 @@ function densEst(run){ if(!run) return null; var idx=densIdx(); var pid=run._zon
 function runHours(run){ var e=densEst(run); if(!e) return (run&&run.ph?run.ph:0)*DENS_BASE; return e.ph*DENS_BASE*(densTilt(e.dens)/densMeanTilt()); }
 function runDriveHours(run){ var e=densEst(run); if(!e) return 0; var tot=e.ph||0; var df=tot>0?(e.driveMin/60)/tot:0; return runHours(run)*df; }
 function densConf(run){ var e=densEst(run); if(!e) return 'est'; if(e.dens>=85||e.dens<=12) return 'low'; return 'est'; }
+// Per-area depot round-trip estimate = the smallest run's drive in that area (tightest cluster ~ just the depot hop).
+// Used to strip phantom extra depot trips when one person does several runs (one vehicle = one trip out-and-back).
+var _areaDRT=null;
+function areaDepotRT(){ if(_areaDRT) return _areaDRT; _areaDRT={};
+  (FEED.runs||[]).forEach(function(r){ if(r&&r.est){ var a=r.area||'?'; var d=r.est.driveMin||0; if(_areaDRT[a]==null||d<_areaDRT[a]) _areaDRT[a]=d; } }); return _areaDRT; }
 workloadOf=function(state,date){ var out={};
   function row(e){ return out[e]=out[e]||{moved:0,cleaned:0,bins:0,hours:0,drive:0,onsite:0,runs:0,conf:'est'}; }
+  var ad=areaDepotRT();
+  // Driving is a property of the VEHICLE/CREW, not the person: one depot round-trip per vehicle per day,
+  // plus the driving between stops on each of that vehicle's runs. People sharing a vehicle share the one trip.
+  var vehRuns={}, vehCrew={};
+  function vkey(veh,who){ return (veh&&(''+veh).trim())?('v:'+veh):('solo:'+who); }
+  function perRun(r){ var de=densEst(r); if(!de) return null; var tf=densTilt(de.dens)/densMeanTilt();
+    var onC=(de.onMin/60)*DENS_BASE*tf, drC=(de.driveMin/60)*DENS_BASE*tf;
+    var depFrac=de.driveMin>0?Math.min(1,(ad[r.area]||0)/de.driveMin):0;   // share of this run's drive that is the depot hop
+    return {onC:onC, drFull:drC, drInt:drC*(1-depFrac)}; }
+  function noteVeh(veh,who,r,pr){ var vk=vkey(veh,who); (vehCrew[vk]=vehCrew[vk]||{})[who]=1;
+    var vr=vehRuns[vk]=vehRuns[vk]||{}; if(!vr[r.id]) vr[r.id]={drFull:pr.drFull,drInt:pr.drInt}; }
+  // Pass 1 — on-site person-hours (split across the crew on each run) + collect each vehicle's runs & crew.
   (state.shifts||[]).forEach(function(s){ if(!s.who) return; var o=row(s.who);
     (s.runs||[]).forEach(function(id){ var r=runByIdOn(date,id); if(!r) return; o.runs++;
       var share=Math.max(1,runPeople(state,id).length);
       o.moved+=isMoved(r)?(r.bins||0):0; o.cleaned+=isClean(r)?(r.bins||0):0; o.bins+=(r.bins||0);
-      var th=runHours(r)/share, dh=runDriveHours(r)/share; o.hours+=th; o.drive+=dh; o.onsite+=(th-dh); if(densConf(r)==='low')o.conf='low'; }); });
-  var m=state.shared||{}; Object.keys(m).forEach(function(id){ var r=runByIdOn(date,id); if(!r) return; var share=Math.max(1,runPeople(state,id).length);
+      var pr=perRun(r); if(pr){ o.onsite+=pr.onC/share; noteVeh(s.veh,s.who,r,pr); } if(densConf(r)==='low')o.conf='low'; }); });
+  var m=state.shared||{}; Object.keys(m).forEach(function(id){ var r=runByIdOn(date,id); if(!r) return; var share=Math.max(1,runPeople(state,id).length); var pr=perRun(r);
     (m[id]||[]).forEach(function(h){ if(!h.emp) return; var lead=false; (state.shifts||[]).forEach(function(s){ if(s.who===h.emp&&(s.runs||[]).indexOf(id)>=0) lead=true; }); if(lead) return;
-      var o=row(h.emp); o.runs++; var th=runHours(r)/share, dh=runDriveHours(r)/share; o.hours+=th; o.drive+=dh; o.onsite+=(th-dh); var part=Math.round((r.bins||0)/share); o.bins+=part; if(isMoved(r))o.moved+=part; else if(isClean(r))o.cleaned+=part; if(densConf(r)==='low')o.conf='low'; }); });
+      var o=row(h.emp); o.runs++; if(pr){ o.onsite+=pr.onC/share; noteVeh(h.veh,h.emp,r,pr); } var part=Math.round((r.bins||0)/share); o.bins+=part; if(isMoved(r))o.moved+=part; else if(isClean(r))o.cleaned+=part; if(densConf(r)==='low')o.conf='low'; }); });
+  // Pass 2 — ONE depot round-trip per VEHICLE/crew (longest run keeps its full trip; the rest contribute only
+  // their between-stop driving). Phantom extra depot trips are DROPPED, not redistributed — the day total is
+  // allowed to fall rather than be forced to match Deputy. The vehicle's driving is split across its crew.
+  Object.keys(vehRuns).forEach(function(vk){ var rs=[]; var vr=vehRuns[vk]; Object.keys(vr).forEach(function(k){ rs.push(vr[k]); });
+    if(!rs.length) return; rs.sort(function(a,b){return b.drFull-a.drFull;});
+    var D=rs[0].drFull; for(var i=1;i<rs.length;i++) D+=rs[i].drInt;
+    var crew=Object.keys(vehCrew[vk]||{}); var cs=Math.max(1,crew.length);
+    crew.forEach(function(p){ var o=out[p]; if(o) o.drive+=D/cs; }); });
+  Object.keys(out).forEach(function(e){ var o=out[e]; o.hours=o.onsite+o.drive; });
   return out;
 };
 if(typeof renderWorkload==='function'){ renderWorkload=function(){ var box=$('#workload'); if(!box||!STATE) return;
   var wl=workloadOf(STATE,DATE), names=Object.keys(wl).sort(function(a,b){return wl[b].hours-wl[a].hours;});
   if(!names.length){ box.innerHTML=''; return; }
   var rows=names.map(function(n){ var o=wl[n], tg=hoursTag(o.hours);
-    return '<div class="wlrow"><span class="nm">'+esc(first(n))+'</span><span class="mt">'+o.moved+' moved</span><span class="mt">'+o.cleaned+' cleaned</span><span class="mt">~'+o.hours.toFixed(1)+'h</span><span class="mt" style="color:#8a98a0">incl ~'+o.drive.toFixed(1)+'h driving</span><span class="tag '+tg.c+'">'+tg.t+'</span>'+(o.conf==='low'?'<span class="tag light" title="Very dense/spread area — estimate less certain">rough</span>':'')+'</div>';
+    return '<div class="wlrow"><span class="nm">'+esc(first(n))+'</span><span class="mt">'+o.moved+' moved</span><span class="mt">'+o.cleaned+' cleaned</span><span class="mt">~'+o.hours.toFixed(1)+'h</span><span class="mt" style="color:#8a98a0" title="Driving counts ONE round-trip to the depot per vehicle/crew per day (plus moving between stops), not one trip per run or per person. People sharing a vehicle share the one trip. An estimate.">incl ~'+o.drive.toFixed(1)+'h driving</span><span class="tag '+tg.c+'">'+tg.t+'</span>'+(o.conf==='low'?'<span class="tag light" title="Very dense/spread area — estimate less certain">rough</span>':'')+'</div>';
   }).join('');
-  box.innerHTML='<div class="wl"><h3>Workload — <b>area-calibrated estimate</b> · person-hours incl driving (driving also shown) · an estimate, not a measured time</h3>'+rows+'</div>';
+  box.innerHTML='<div class="wl"><h3>Workload — <b>area-calibrated estimate</b> · person-hours incl driving (one depot trip per vehicle/day, shown separately) · an estimate, not a measured time</h3>'+rows+'</div>';
 }; }
 if(typeof fitOf==='function'){ fitOf=function(winH,workH){ var sp=winH-workH;
   if(workH<=0) return {c:'ok',t:'no work allocated yet'};
