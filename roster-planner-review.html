@@ -178,6 +178,16 @@ label.fl{font-size:11px;color:#5b6b60;text-transform:uppercase;font-weight:700;l
 .zfoot{display:flex;align-items:center;gap:10px;justify-content:flex-end;margin-top:12px;border-top:1px solid #eef2ef;padding-top:10px}
 .zfoot #zmsg{margin-right:auto;font-size:12.5px;color:#1a7a43;font-weight:700}
 
+.zdraft{display:inline-block;background:#fff3cd;color:#8a6d1a;border:1px solid #f0e2c4;border-radius:999px;padding:1px 7px;font-size:10px;font-weight:800;letter-spacing:.3px;vertical-align:middle}
+.zconf{display:inline-block;background:#e9f6ee;color:#1a7a43;border:1px solid #cde9d7;border-radius:999px;padding:1px 7px;font-size:10px;font-weight:800}
+.zbanner{background:#fff8e8;border:1px solid #f0e2c4;border-radius:10px;padding:8px 12px;margin:6px 0;font-size:13px;color:#6b5a1a;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.zbanner .btn{margin-left:auto}
+.zbal{margin:2px 0 10px}
+.zbalbar{display:flex;height:10px;border-radius:999px;overflow:hidden;border:1px solid #e3eae5}
+.zbalbar .zb1{background:#2e8b57}.zbalbar .zb2{background:#2f6fb3}
+.zbaltxt{font-size:12px;color:#55605a;margin-top:5px;line-height:1.4}
+.zbaltxt .zwarn{color:#c0392b;font-weight:700}
+.zb.z1.on{background:#2e8b57;border-color:#2e8b57}.zb.z2.on{background:#2f6fb3;border-color:#2f6fb3}
 </style></head>
 <body><div class="wrap">
   <header>
@@ -1099,16 +1109,16 @@ var _origLoadDay=loadDay; loadDay=async function(){ var rv=await _origLoadDay.ap
 var _origRender=render; render=function(){ _origRender(); try{ renderWorkload(); }catch(e){} try{ renderTimes(); }catch(e){} try{ wireDrag(); }catch(e){} };
 
 /* ===================== PHASE 3 — VIRTUAL AREA ZONING (review only; Zenkit read-only) =====================
-   Mosman (or any enabled area) is split into Zone 1 / Zone 2 using the per-property `stops` the feed ALREADY
-   provides (address + bins, inside the encrypted feed). Zones are stored in OUR database, never in Zenkit.
-   Each real run is replaced by its zone runs; every stop lands in exactly one zone (or a flagged "unzoned"
-   bucket), and zone bins always sum back to the original run — so nothing is missed or duplicated. */
+   Mosman is split into Zone 1 / Zone 2 using the per-property `stops` the feed already provides. Zones are
+   stored in OUR database, never in Zenkit. Each run is replaced by its zone runs; every stop lands in exactly
+   one zone (or a flagged UNZONED bucket), zone bins always sum back to the original run, and a day can't be
+   "ready" while any required Mosman work is still unzoned. */
 var ZONE_AREA='MOSMAN';
-var ZONE_KEY='2099-12-31';      // reserved sentinel row in OUR review DB (never a real planning day)
-var ZONEMAP={};                 // { STREET -> 1|2 }  (loaded from our DB)
-var ZONES_ON=true;              // master toggle (stored with the map)
+var ZONE_KEY='2099-12-31';
+var ZONEMAP={};
+var ZONES_ON=true;
+var ZONE_DRAFT=true;            // zones are a DRAFT until Wes confirms them
 var ZONE_VER=0;
-// Seed = the Military-Road draft (Wes adjusts in the Zones editor). Streets not listed stay UNZONED.
 var ZONE_SEED={
  1:['SPIT ROAD','WARRINGAH ROAD','AVENUE ROAD','THE ESPLANADE','PARK AVENUE','MANDOLONG ROAD','AWABA STREET','BOTANIC ROAD','ALMORA STREET','SPENCER ROAD','THE AVENUE ROAD','PARRIWI ROAD','BALMORAL AVENUE','OURIMBAH ROAD','SILEX ROAD','ESTHER ROAD','PINDARI AVENUE','MISTRAL AVENUE','SUPERBA PARADE','PEARL BAY AVENUE','STANTON ROAD','WUDGONG STREET','ROYALIST ROAD','SIRIUS AVENUE','CALYPSO AVENUE','CLANALPINE STREET','KARDINIA ROAD','WYONG ROAD'],
  2:['RAGLAN STREET','MIDDLE HEAD ROAD','SHADFORTH STREET','SPOFFORTH STREET','PRINCE STREET','PRINCE ALBERT STREET','SOMERSET STREET','MOSMAN STREET','MUSTON STREET','GURRIGAL STREET','PUNCH STREET','CLIFFORD STREET','RICKARD AVENUE','MORUBEN ROAD','CABRAMATTA ROAD','HALE ROAD','UPPER FAIRFAX ROAD','BRADLEYS HEAD ROAD','MUSGRAVE STREET','COWLES ROAD','REDAN LANE','ROSE CRESCENT','BAY STREET','CALLIOPE STREET','BUENA VISTA AVENUE','HOLT AVENUE','BELMONT ROAD','WATER LANE','OSWALD STREET','BURRAWONG AVENUE','HOPETOUN AVENUE','SHELLBANK AVENUE','ELFRIDA STREET','MORAN STREET','CORONATION AVENUE','KIRKOSWALD AVENUE','CARRINGTON AVENUE','BLOXSOME LANE','SAINT ELMO STREET','MORELLA ROAD','WUNDA ROAD','LAVONI STREET','STANLEY AVENUE']
@@ -1116,13 +1126,11 @@ var ZONE_SEED={
 function zNormStreet(addr){ var a=String(addr==null?'':addr).split(',')[0]||'';
   a=a.replace(/\(\d+\)\s*$/,'').replace(/^\s*\*+\s*/,'').replace(/^\s*\d+[A-Za-z]?(?:\s*-\s*\d+[A-Za-z]?)?\s+/,'').replace(/^(unit|u|shop|villa|suite|apt)\s+\S+\s+/i,'').replace(/\s*\(.*$/,'').trim().toUpperCase();
   return a||'(UNKNOWN)'; }
-// stops for a run id (from FEED.runs, which carries per-property detail)
 var _stopsIdx=null;
 function zStopsFor(id){ if(!_stopsIdx){ _stopsIdx={}; (FEED.runs||[]).forEach(function(r){ if(r&&r.shortId) _stopsIdx[r.shortId]=r.stops||[]; }); } return _stopsIdx[id]||null; }
 function zIsZoneArea(rk){ return new RegExp('^'+ZONE_AREA+'\\|(OUT|IN|CLEAN)$').test(rk||''); }
-// Build zone runs for one original run, using its stops. Returns [] if no stops (can't split safely).
 function zExpandRun(orig){
-  var stops=zStopsFor(orig.id); if(!stops||!stops.length) return null;      // no per-property data -> don't split
+  var stops=zStopsFor(orig.id); if(!stops||!stops.length) return null;
   var groups={1:[],2:[],UZ:[]};
   stops.forEach(function(s){ var st=zNormStreet(s.addr); var z=ZONEMAP[st]; var b=0; (s.jobs||[]).forEach(function(j){ b+=(j.bins||0); });
     var rec={addr:s.addr, street:st, bins:b};
@@ -1136,92 +1144,94 @@ function zExpandRun(orig){
     r._zoneOf=orig.id; r._zoneLabel=zlabel; r._streets=list.map(function(p){return p.street;}); r._zoneBins=zb; r._unzoned=(sub==='UZ');
     out.push(r); }
   mk('Zone 1',groups[1],'Z1'); mk('Zone 2',groups[2],'Z2'); mk('UNZONED — assign',groups.UZ,'UZ');
-  // integrity: zone bins must sum to the original run
   var sum=out.reduce(function(a,r){return a+r._zoneBins;},0);
   out._reconciles=(sum===origBins); out._origBins=origBins; out._sumBins=sum;
   return out;
 }
-// Rebuild FEED.byDate (and keep a backup) applying zones to the enabled area.
 function zApply(){
   if(!FEED||!FEED.byDate) return;
-  if(!FEED.__obd) FEED.__obd=FEED.byDate;                     // backup original once
+  if(!FEED.__obd) FEED.__obd=FEED.byDate;
   var src=FEED.__obd; var nb={};
-  Object.keys(src).forEach(function(d){
-    var arr=src[d]||[]; var outArr=[];
-    arr.forEach(function(run){
-      if(ZONES_ON && zIsZoneArea(run.runKey)){
-        var ex=zExpandRun(run);
-        if(ex && ex.length){ ex.forEach(function(r){ outArr.push(r); }); return; }
-      }
-      outArr.push(run);
-    });
-    nb[d]=outArr;
-  });
+  Object.keys(src).forEach(function(d){ var outArr=[];
+    (src[d]||[]).forEach(function(run){ if(ZONES_ON && zIsZoneArea(run.runKey)){ var ex=zExpandRun(run); if(ex&&ex.length){ ex.forEach(function(r){outArr.push(r);}); return; } } outArr.push(run); });
+    nb[d]=outArr; });
   FEED.byDate=nb;
 }
-// Load the zone map from OUR DB (sentinel row), seeding on first use. Read-only w.r.t. Zenkit.
 async function zLoad(){
-  try{ var r=await fetch(REVIEW_API+ZONE_KEY,{cache:'no-store'}); if(r.ok){ var j=await r.json(); if(j&&j.roster&&j.roster.zones){ ZONEMAP=j.roster.zones; ZONES_ON=j.roster.on!==false; ZONE_VER=j.version||0; return; } } }catch(e){}
-  // seed
+  try{ var r=await fetch(REVIEW_API+ZONE_KEY,{cache:'no-store'}); if(r.ok){ var j=await r.json(); if(j&&j.roster&&j.roster.zones){ ZONEMAP=j.roster.zones; ZONES_ON=j.roster.on!==false; ZONE_DRAFT=j.roster.draft!==false; ZONE_VER=j.version||0; return; } } }catch(e){}
   ZONEMAP={}; Object.keys(ZONE_SEED).forEach(function(z){ ZONE_SEED[z].forEach(function(st){ ZONEMAP[st]=+z; }); });
-  ZONES_ON=true; ZONE_VER=0;
+  ZONES_ON=true; ZONE_DRAFT=true; ZONE_VER=0;
 }
-async function zSave(){ try{ var r=await fetch(REVIEW_API+ZONE_KEY,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({roster:{__zonecfg:true,zones:ZONEMAP,on:ZONES_ON},baseVersion:ZONE_VER})}); var j=await r.json(); if(j&&j.ok){ ZONE_VER=j.version; return true; } }catch(e){} return false; }
-// all Mosman streets seen in the feed (for the editor), with total bins as a size guide
+async function zSave(){ try{ var r=await fetch(REVIEW_API+ZONE_KEY,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({roster:{__zonecfg:true,zones:ZONEMAP,on:ZONES_ON,draft:ZONE_DRAFT},baseVersion:ZONE_VER})}); var j=await r.json(); if(j&&j.ok){ ZONE_VER=j.version; return true; } if(j&&j.error==='conflict'){ ZONE_VER=j.currentVersion; return await zSave(); } }catch(e){} return false; }
 function zAllStreets(){ var m={}; (FEED.runs||[]).forEach(function(r){ if(!zIsZoneArea(r.runKey)) return; (r.stops||[]).forEach(function(s){ var st=zNormStreet(s.addr); var b=0;(s.jobs||[]).forEach(function(j){b+=(j.bins||0);}); m[st]=(m[st]||0)+b; }); });
   return Object.keys(m).sort(function(a,b){return m[b]-m[a];}).map(function(st){return {street:st,bins:m[st],zone:ZONEMAP[st]||0};}); }
-
-/* ---- UI: Zones editor + reconciliation banner + per-card streets ---- */
-function zReconcileReport(){ // check every zoned run on every date sums back to the original
-  var bad=[]; var src=FEED.__obd||{};
-  Object.keys(src).forEach(function(d){ (src[d]||[]).forEach(function(run){ if(!zIsZoneArea(run.runKey)) return;
-    var ex=zExpandRun(run); if(!ex) { bad.push(d+' '+run.runKey+': no per-property data'); return; }
-    if(!ex._reconciles) bad.push(d+' '+run.runKey+': '+ex._sumBins+'≠'+ex._origBins);
-  }); });
-  return bad;
-}
 function zUnzonedStreets(){ return zAllStreets().filter(function(s){return !s.zone;}); }
+// unzoned bins still due on a given date (blocks "ready")
+function zUnzonedBinsOn(date){ var arr=(FEED.byDate&&FEED.byDate[date])||[]; var b=0; arr.forEach(function(x){ if(/\|UZ$/.test(x.runKey||'')) b+=(x.bins||0); }); return b; }
+
+/* ---- UI ---- */
+function zReconcileReport(){ var bad=[]; var src=FEED.__obd||{};
+  Object.keys(src).forEach(function(d){ (src[d]||[]).forEach(function(run){ if(!zIsZoneArea(run.runKey)) return; var ex=zExpandRun(run); if(!ex){ bad.push(d+' '+run.runKey+': no per-property data'); return; } if(!ex._reconciles) bad.push(d+' '+run.runKey+': '+ex._sumBins+'≠'+ex._origBins); }); });
+  return bad; }
 function zOpenEditor(){
   var streets=zAllStreets();
   var z1=streets.filter(function(s){return s.zone===1;}), z2=streets.filter(function(s){return s.zone===2;}), uz=streets.filter(function(s){return !s.zone;});
+  function bsum(a){return a.reduce(function(x,s){return x+s.bins;},0);}
+  var z1b=bsum(z1),z2b=bsum(z2),uzb=bsum(uz),tot=z1b+z2b||1;
+  // a street row offers the TWO other destinations as one-tap moves (plus unzoned)
   function row(s){ return '<div class="zrow" data-st="'+esc(s.street)+'"><span class="zst">'+esc(s.street)+' <b>'+s.bins+'</b></span>'+
-    '<span class="zbtns"><button class="zb'+(s.zone===1?' on':'')+'" data-zset="1">Z1</button><button class="zb'+(s.zone===2?' on':'')+'" data-zset="2">Z2</button><button class="zb'+(!s.zone?' on':'')+'" data-zset="0">—</button></span></div>'; }
-  var z1b=z1.reduce(function(a,s){return a+s.bins;},0), z2b=z2.reduce(function(a,s){return a+s.bins;},0), uzb=uz.reduce(function(a,s){return a+s.bins;},0);
+    '<span class="zbtns"><button class="zb z1'+(s.zone===1?' on':'')+'" data-zset="1">Z1</button><button class="zb z2'+(s.zone===2?' on':'')+'" data-zset="2">Z2</button><button class="zb'+(!s.zone?' on':'')+'" data-zset="0">—</button></span></div>'; }
+  var pct1=Math.round(100*z1b/tot), pct2=100-pct1;
   var html='<div class="zmodal-bg" id="zmodalbg"></div><div class="zmodal" id="zmodal">'+
-    '<div class="zhd"><b>Mosman zones</b> — assign each street to Zone 1 (Spit/Balmoral) or Zone 2 (Harbour). Stored in our own system; Zenkit is never changed.'+
+    '<div class="zhd"><b>Mosman zones</b> '+(ZONE_DRAFT?'<span class="zdraft">DRAFT</span>':'<span class="zconf">confirmed</span>')+' — tap <b>Z1</b> / <b>Z2</b> to move a street, or <b>—</b> to leave it unzoned. Stored in our own system; <b>Zenkit is never changed.</b>'+
       '<button class="zx" id="zclose">✕</button></div>'+
     '<label class="ztoggle"><input type="checkbox" id="zon"'+(ZONES_ON?' checked':'')+'> Split Mosman into zones</label>'+
-    '<div class="zsum">Zone 1: <b>'+z1.length+'</b> streets · '+z1b+' bins&nbsp;&nbsp;|&nbsp;&nbsp;Zone 2: <b>'+z2.length+'</b> · '+z2b+'&nbsp;&nbsp;|&nbsp;&nbsp;<span class="'+(uz.length?'zwarn':'')+'">Unzoned: <b>'+uz.length+'</b> · '+uzb+'</span></div>'+
-    (uz.length?'<div class="zwarnline">⚠ '+uz.length+' street(s) not yet assigned — their jobs show as “UNZONED” until you place them, so nothing is missed.</div>':'')+
+    '<div class="zbal"><div class="zbalbar"><span class="zb1" style="width:'+pct1+'%"></span><span class="zb2" style="width:'+pct2+'%"></span></div>'+
+      '<div class="zbaltxt">Zone 1 <b>'+z1b+'</b> bins ('+pct1+'%) · Zone 2 <b>'+z2b+'</b> ('+pct2+'%)'+(uz.length?' · <span class="zwarn">Unzoned '+uzb+'</span>':'')+' — balance across the fortnight; a single day can still look uneven, so move streets to match how the boys actually work.</div></div>'+
+    (uz.length?'<div class="zwarnline">⚠ '+uz.length+' street(s) still UNZONED — their jobs show as “UNZONED — assign” and a day can’t be marked ready until they’re placed.</div>':'')+
     '<div class="zcols"><div class="zcol"><h5>Zone 1 · Spit/Balmoral</h5>'+(z1.map(row).join('')||'<div class="zempty">none</div>')+'</div>'+
       '<div class="zcol"><h5>Zone 2 · Harbour</h5>'+(z2.map(row).join('')||'<div class="zempty">none</div>')+'</div>'+
       '<div class="zcol"><h5>Unzoned</h5>'+(uz.map(row).join('')||'<div class="zempty">none ✓</div>')+'</div></div>'+
-    '<div class="zfoot"><span id="zmsg"></span><button class="btn ghost sm" id="zcancel">Close</button><button class="btn" id="zsave">Save zones</button></div>'+
+    '<div class="zfoot"><span id="zmsg"></span>'+
+      (ZONE_DRAFT?'<button class="btn ghost sm" id="zconfirm" title="Clear the DRAFT label once you'+String.fromCharCode(39)+'re happy">Confirm zones</button>':'')+
+      '<button class="btn ghost sm" id="zcancel">Close</button><button class="btn" id="zsave">Save zones</button></div>'+
     '</div>';
   var host=document.createElement('div'); host.id='zhost'; host.innerHTML=html; document.body.appendChild(host);
   function close(){ var h=document.getElementById('zhost'); if(h)h.remove(); }
   document.getElementById('zclose').onclick=close; document.getElementById('zcancel').onclick=close; document.getElementById('zmodalbg').onclick=close;
   document.getElementById('zon').onchange=function(e){ ZONES_ON=e.target.checked; };
   Array.prototype.forEach.call(document.querySelectorAll('#zmodal [data-zset]'),function(b){ b.onclick=function(){ var st=b.closest('.zrow').dataset.st; var v=+b.dataset.zset; if(v===0) delete ZONEMAP[st]; else ZONEMAP[st]=v; close(); zOpenEditor(); }; });
-  document.getElementById('zsave').onclick=async function(){ var m=document.getElementById('zmsg'); m.textContent='Saving…'; var ok=await zSave(); if(ok){ _stopsIdx=null; zApply(); m.textContent='Saved ✓'; setTimeout(function(){ close(); try{ if($('#dayview').style.display!=='none') loadDay(); else renderWeek(); }catch(e){} },500);} else m.textContent='Save failed'; };
+  var zc=document.getElementById('zconfirm'); if(zc) zc.onclick=function(){ ZONE_DRAFT=false; close(); zOpenEditor(); };
+  document.getElementById('zsave').onclick=async function(){ var m=document.getElementById('zmsg'); m.textContent='Saving…'; var ok=await zSave(); if(ok){ _stopsIdx=null; zApply(); m.textContent='Saved ✓'; setTimeout(function(){ close(); try{ if($('#dayview').style.display!=='none') loadDay(); else renderWeek(); }catch(e){} },450);} else m.textContent='Save failed'; };
 }
-// annotate zone run rows on the day card with their streets, and show a reconciliation line
 function zRenderAnnotate(){
   if(!ZONES_ON) return;
   document.querySelectorAll('#cards .job').forEach(function(job){ var mv=job.querySelector('[data-mv]'); if(!mv) return; var id=mv.dataset.mv.split('|')[1]; var r=(typeof runById==='function')&&runById(id); if(!r||!r._zoneLabel) return;
     if(job.querySelector('.zstreets')) return;
-    var cls=r._unzoned?'zstreets zuz':'zstreets';
-    var streets=(r._streets||[]); var uniq=[]; streets.forEach(function(s){ if(uniq.indexOf(s)<0)uniq.push(s); });
+    var cls=r._unzoned?'zstreets zuz':'zstreets'; var streets=(r._streets||[]); var uniq=[]; streets.forEach(function(s){ if(uniq.indexOf(s)<0)uniq.push(s); });
     job.insertAdjacentHTML('beforeend','<div class="'+cls+'">'+(r._unzoned?'⚠ ':'')+esc(uniq.slice(0,8).join(', '))+(uniq.length>8?' +'+(uniq.length-8)+' more':'')+'</div>');
   });
+  // day-view banner: draft + unzoned count
+  try{ var main=$('#main'); if(main && $('#dayview').style.display!=='none' && typeof DATE!=='undefined'){ var ub=zUnzonedBinsOn(DATE);
+    var ex=document.getElementById('zbanner'); if(ex) ex.remove();
+    if(ZONE_AREA && (ZONE_DRAFT||ub>0)){ var h='<div id="zbanner" class="zbanner">⚑ Mosman zones '+(ZONE_DRAFT?'<span class="zdraft">DRAFT</span> ':'')+
+      (ub>0?'· <b>'+ub+'</b> bins on unzoned streets — place them before this day is ready ':'· all streets zoned ')+
+      '<button class="btn ghost sm" id="zbtn2">Open ⚑ Mosman zones</button></div>';
+      var cards=$('#cards'); if(cards) cards.insertAdjacentHTML('beforebegin',h); else main.insertAdjacentHTML('afterbegin',h);
+      var b2=document.getElementById('zbtn2'); if(b2) b2.onclick=zOpenEditor; }
+  } }catch(e){}
 }
-// toolbar button
-function zInjectButton(){ if(document.getElementById('zbtn')) return; var bar=$('#viewbar'); if(!bar) return;
-  var b=document.createElement('button'); b.id='zbtn'; b.className='btn ghost sm'; b.textContent='⚑ Mosman zones'; b.onclick=zOpenEditor; bar.appendChild(b); }
-// boot hook: load zones + apply BEFORE the first views render
+function zInjectButton(){ var bar=$('#viewbar'); if(!bar) return; var b=document.getElementById('zbtn');
+  if(!b){ b=document.createElement('button'); b.id='zbtn'; b.className='btn ghost sm'; b.onclick=zOpenEditor; bar.appendChild(b); }
+  b.innerHTML='⚑ Mosman zones'+(ZONE_DRAFT?' <span class="zdraft">DRAFT</span>':''); }
+// readiness: a day can't be green while required Mosman work is unzoned
+var _zIssues=(typeof issuesOf!=='undefined')?issuesOf:null;
+if(_zIssues) issuesOf=function(state,date,suggSet){ var r=_zIssues(state,date,suggSet)||{red:[],amber:[],un:0,sugg:0};
+  if(ZONES_ON){ var ub=zUnzonedBinsOn(date); if(ub>0){ r.red=r.red||[]; r.red.unshift('Mosman: '+ub+' bins on unzoned streets — place them in ⚑ Mosman zones (can’t be ready until zoned)'); } }
+  return r; };
+// boot: load + apply zones before first render
 var _zInit=(typeof initViews!=='undefined')?initViews:null;
 initViews=async function(){ try{ await zLoad(); _stopsIdx=null; zApply(); }catch(e){} if(_zInit) _zInit(); try{ zInjectButton(); }catch(e){} };
-// render hook: annotate after each render
 var _zRender=render; render=function(){ _zRender(); try{ zRenderAnnotate(); }catch(e){} try{ zInjectButton(); }catch(e){} };
 
 boot();
