@@ -134,6 +134,25 @@ label.fl{font-size:11px;color:#5b6b60;text-transform:uppercase;font-weight:700;l
 .wkready.a{background:#fff6e5;color:#8a6d1a;border:1px solid #f0e2c4}
 .wkready.r{background:#fdecea;color:#b4452b;border:1px solid #f3c9c1}
 .wkready.n{background:#eef1ef;color:#8a938d}
+/* Phase 2 — A: times + fit, B: drag reorder */
+.timebar{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:6px 0 2px;padding:6px 8px;background:#f6f9f7;border:1px solid #e3eae5;border-radius:9px}
+.timebar .tlab{font-size:13px}
+.timebar .tin{font:inherit;font-size:13px;font-weight:700;color:#1c241f;border:1px solid #cdd8d1;border-radius:7px;padding:3px 6px;background:#fff}
+.timebar .tsep{font-size:12px;color:#8a988f;font-weight:700}
+.tsrc{font-size:10.5px;font-weight:800;padding:2px 7px;border-radius:999px;letter-spacing:.2px}
+.tsrc.def{background:#eef1ef;color:#7a857d}
+.tsrc.mow{background:#eaf3ff;color:#2f6fb3}
+.tsrc.wes{background:#e9f6ee;color:#1a7a43}
+.timebar .fit{flex:1 1 100%;font-size:12px;font-weight:700;margin-top:2px}
+.timebar .fit.ok{color:#1a7a43}
+.timebar .fit.full{color:#8a6d1a}
+.timebar .fit.over{color:#c0392b}
+.runs .job{position:relative}
+.runs .job .dgrip{cursor:grab;color:#b4c0b8;font-size:12px;margin-right:4px;user-select:none;touch-action:none}
+.runs .job[draggable=true]{cursor:grab}
+.runs .job.dragging{opacity:.45}
+.runs .job.dover{box-shadow:inset 0 2px 0 #2e8b57;background:#eef7f1}
+.card.dover{outline:2px dashed #2e8b57;outline-offset:2px}
 
 </style></head>
 <body><div class="wrap">
@@ -957,7 +976,94 @@ function initViews(){
   var wl=weeksList(), tmon=mondayOf(isoToday()); CURWEEK=0; wl.forEach(function(w,i){ if(w.mon===tmon) CURWEEK=i; });
   showWeek();
 }
-var _origRender=render; render=function(){ _origRender(); try{ renderWorkload(); }catch(e){} };
+/* ===================== PHASE 2 — A) START/FINISH TIMES + FIT CHECK, B) DRAG REORDER =====================
+   Both are UI layers over data that already saves. A stores a window per employee in STATE.times
+   (auto-saved with the roster). The fit check reuses the calibrated workload hours (excl. driving) and
+   accounts for people sharing a run (workloadOf already splits a shared run's hours across everyone on it).
+   B reorders the runs array that already saves and is already checked — it reorders RUNS, not individual
+   bins inside a run (the planner holds no per-bin list). The old "move ▾" menu stays as a fallback. */
+// ---- time helpers (accept "7:00am" from mowing OR "07:00" from the time inputs) ----
+function t2m(s){ if(s==null) return null; s=String(s).trim().toLowerCase(); if(!s) return null;
+  var ap=null; if(/am$/.test(s)){ap='a';s=s.replace(/am$/,'');} else if(/pm$/.test(s)){ap='p';s=s.replace(/pm$/,'');}
+  s=s.trim(); var p=s.split(':'); var h=parseInt(p[0],10); var mi=p[1]?parseInt(p[1],10):0; if(isNaN(h))return null; if(isNaN(mi))mi=0;
+  if(ap==='p'&&h<12)h+=12; if(ap==='a'&&h===12)h=0; return h*60+mi; }
+function m2hhmm(m){ if(m==null)return''; m=((m%1440)+1440)%1440; var h=Math.floor(m/60),mi=m%60; return (h<10?'0':'')+h+':'+(mi<10?'0':'')+mi; }
+function m2disp(m){ if(m==null)return''; m=((m%1440)+1440)%1440; var h=Math.floor(m/60),mi=m%60; var ap=h>=12?'pm':'am'; var hh=h%12; if(hh===0)hh=12; return hh+(mi?':'+(mi<10?'0':'')+mi:'')+ap; }
+var DEF_START=7*60, DEF_FIN=15*60+30; // 7:00am–3:30pm standard bins day (default, NOT confirmed Deputy data)
+// Real Deputy mowing window for a person today, if Blake has committed them (read-only).
+function mowWindowFor(who){ try{ if(typeof mowCommitForDate!=='function')return null; var c=mowCommitForDate(); if(!c||!c.employees)return null;
+  var k=first(who||'').toLowerCase(); var e=c.employees.filter(function(x){return first(x.name||'').toLowerCase()===k;})[0]; if(!e)return null;
+  return {start:t2m(e.start),end:t2m(e.end),part:!!e.part,conf:e.timingConfirmed!==false}; }catch(_){return null;} }
+// Window to SHOW for a person. Wes's own entry wins; else fit bins around Blake's real mowing window
+// (the only real Deputy times available); else the clearly-labelled standard default.
+function resolveWin(who){ STATE.times=STATE.times||{}; var saved=STATE.times[who];
+  if(saved&&saved.src==='wes'&&saved.start!=null&&saved.finish!=null) return {start:saved.start,finish:saved.finish,src:'wes'};
+  var mw=mowWindowFor(who);
+  if(mw&&mw.part&&mw.start!=null&&mw.end!=null){
+    if(mw.start<=DEF_START+30) return {start:mw.end,finish:Math.max(mw.end+60,DEF_FIN),src:'mow',note:'after mowing '+m2disp(mw.start)+'–'+m2disp(mw.end)+(mw.conf?'':' (unconfirmed)')};
+    return {start:DEF_START,finish:mw.start,src:'mow',note:'before mowing '+m2disp(mw.start)+'–'+m2disp(mw.end)+(mw.conf?'':' (unconfirmed)')};
+  }
+  return {start:DEF_START,finish:DEF_FIN,src:'default'};
+}
+function fitOf(winH,workH){ var sp=winH-workH;
+  if(workH<=0) return {c:'ok',t:'no work allocated yet'};
+  if(sp<-0.05) return {c:'over',t:"won't fit — ~"+workH.toFixed(1)+'h work in a '+winH.toFixed(1)+'h window · ~'+(-sp).toFixed(1)+'h over (excl. driving)'};
+  if(sp<0.75) return {c:'full',t:'tight — ~'+workH.toFixed(1)+'h work in '+winH.toFixed(1)+'h (excl. driving)'};
+  return {c:'ok',t:'fits — ~'+workH.toFixed(1)+'h work · ~'+sp.toFixed(1)+'h spare (excl. driving)'};
+}
+function renderTimes(){ if(!STATE||!STATE.shifts) return; STATE.times=STATE.times||{};
+  var cards=document.querySelectorAll('#cards .card'); if(!cards.length) return;
+  var wl=workloadOf(STATE,DATE);
+  STATE.shifts.forEach(function(s,si){ var card=cards[si]; if(!card||card.querySelector('.timebar')) return; var who=s.who; if(!who) return;
+    var win=resolveWin(who); var winH=Math.max(0,(win.finish-win.start)/60); var workH=(wl[who]&&wl[who].hours)||0; var fit=fitOf(winH,workH);
+    var srcTag = win.src==='wes' ? '<span class="tsrc wes">set by Wes</span>'
+      : win.src==='mow' ? '<span class="tsrc mow" title="From Blake&#39;s mowing commitment (Deputy)">'+esc(win.note||'around mowing')+' · from Deputy</span>'
+      : '<span class="tsrc def" title="A standard shift as a starting point — not pulled from Deputy">default shift · not confirmed</span>';
+    var html='<div class="timebar">'+
+      '<span class="tlab">⏱</span>'+
+      '<input type="time" class="tin" data-tf="start|'+si+'" value="'+m2hhmm(win.start)+'">'+
+      '<span class="tsep">→ by</span>'+
+      '<input type="time" class="tin" data-tf="finish|'+si+'" value="'+m2hhmm(win.finish)+'">'+
+      srcTag+
+      '<div class="fit '+fit.c+'">'+esc(fit.t)+'</div></div>';
+    var head=card.querySelector('.chead'); if(head) head.insertAdjacentHTML('afterend',html); else card.insertAdjacentHTML('afterbegin',html);
+  });
+  document.querySelectorAll('.timebar .tin').forEach(function(inp){
+    inp.onclick=function(e){e.stopPropagation();};
+    inp.onchange=function(){ var pr=inp.dataset.tf.split('|'); var field=pr[0], si=+pr[1]; var who=STATE.shifts[si]&&STATE.shifts[si].who; if(!who)return;
+      var cur=resolveWin(who); STATE.times=STATE.times||{}; var rec=STATE.times[who]||{}; if(rec.start==null)rec.start=cur.start; if(rec.finish==null)rec.finish=cur.finish;
+      var v=t2m(inp.value); if(v==null)return; if(field==='start')rec.start=v; else rec.finish=v; rec.src='wes'; STATE.times[who]=rec; DIRTY=true; render(); };
+  });
+}
+// ---- B: drag to reorder runs within a card, or drag onto another card to move ----
+var DRAG=null;
+function wireDrag(){ if(!STATE||!STATE.shifts) return; var cards=document.querySelectorAll('#cards .card');
+  STATE.shifts.forEach(function(s,si){ var card=cards[si]; if(!card) return;
+    card.querySelectorAll('.runs .job').forEach(function(job){ var mv=job.querySelector('[data-mv]'); if(!mv) return; var id=mv.dataset.mv.split('|')[1];
+      job.setAttribute('draggable','true');
+      if(!job.querySelector('.dgrip')) job.insertAdjacentHTML('afterbegin','<span class="dgrip" title="Drag to reorder, or onto another person to move">⠿</span>');
+      job.addEventListener('dragstart',function(e){ DRAG={si:si,id:id}; job.classList.add('dragging'); try{e.dataTransfer.setData('text/plain',id);e.dataTransfer.effectAllowed='move';}catch(_){ } });
+      job.addEventListener('dragend',function(){ DRAG=null; document.querySelectorAll('.dragging,.dover').forEach(function(x){x.classList.remove('dragging','dover');}); });
+      job.addEventListener('dragover',function(e){ if(!DRAG)return; e.preventDefault(); job.classList.add('dover'); try{e.dataTransfer.dropEffect='move';}catch(_){ } });
+      job.addEventListener('dragleave',function(){ job.classList.remove('dover'); });
+      job.addEventListener('drop',function(e){ if(!DRAG)return; e.preventDefault(); e.stopPropagation(); dropOnJob(si,id); });
+    });
+    card.addEventListener('dragover',function(e){ if(!DRAG)return; e.preventDefault(); card.classList.add('dover'); try{e.dataTransfer.dropEffect='move';}catch(_){ } });
+    card.addEventListener('dragleave',function(e){ if(e.target===card) card.classList.remove('dover'); });
+    card.addEventListener('drop',function(e){ if(!DRAG)return; e.preventDefault(); dropOnCard(si); });
+  });
+}
+function dropOnJob(targetSi,targetId){ var d=DRAG; DRAG=null; if(!d)return; if(d.id===targetId&&d.si===targetSi)return;
+  if(d.si===targetSi){ var runs=STATE.shifts[targetSi].runs; var from=runs.indexOf(d.id), to=runs.indexOf(targetId); if(from<0||to<0)return; runs.splice(from,1); runs.splice(to,0,d.id); DIRTY=true; render(); return; }
+  moveRunBetween(d.si,targetSi,d.id,targetId); }
+function dropOnCard(targetSi){ var d=DRAG; DRAG=null; if(!d)return; if(d.si===targetSi)return; moveRunBetween(d.si,targetSi,d.id,null); }
+function moveRunBetween(fromSi,toSi,id,beforeId){ var src=STATE.shifts[fromSi], dst=STATE.shifts[toSi]; if(!src||!dst)return;
+  src.runs=src.runs.filter(function(x){return x!==id;});
+  if(beforeId!=null){ var ti=dst.runs.indexOf(beforeId); if(ti<0)dst.runs.push(id); else dst.runs.splice(ti,0,id); } else dst.runs.push(id);
+  if(typeof confirmRunOwner==='function') confirmRunOwner(id);
+  DIRTY=true; render();
+}
+var _origRender=render; render=function(){ _origRender(); try{ renderWorkload(); }catch(e){} try{ renderTimes(); }catch(e){} try{ wireDrag(); }catch(e){} };
 
 boot();
 // Operations Hub: warn before leaving with unsaved changes.
