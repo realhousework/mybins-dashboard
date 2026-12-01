@@ -1234,6 +1234,57 @@ var _zInit=(typeof initViews!=='undefined')?initViews:null;
 initViews=async function(){ try{ await zLoad(); _stopsIdx=null; zApply(); }catch(e){} if(_zInit) _zInit(); try{ zInjectButton(); }catch(e){} };
 var _zRender=render; render=function(){ _zRender(); try{ zRenderAnnotate(); }catch(e){} try{ zInjectButton(); }catch(e){} };
 
+/* ===================== PHASE 4 — AREA/DENSITY-AWARE WORKLOAD (review only) =====================
+   The flat per-bin on-site rate over-estimated dense areas (Manly) and under-estimated spread ones (City).
+   We now calibrate the ON-SITE estimate to each run's measured geographic density, anchored to the 26-week
+   measured Deputy DAY totals, with DRIVING kept separate (and NOT double-counted). Factors are evidence-
+   backed in direction, bounded in size, and labelled as ESTIMATES — never as measured per-run times. */
+var DENS_ON=0.338;   // on-site calibration (fit to measured day totals; driving separate)
+var DENS_DR=0.799;   // driving calibration (modelled Mapbox driving is ~0.8x; keeps travel counted ONCE)
+var DENS_MEAN=51, DENS_K=0.26, DENS_LO=0.75, DENS_HI=1.25;  // bounded density tilt (±25%)
+function densTilt(d){ if(d==null) return 1; return Math.max(DENS_LO,Math.min(DENS_HI,1-DENS_K*(d-DENS_MEAN)/DENS_MEAN)); }
+var _densIdx=null;
+function densIdx(){ if(_densIdx) return _densIdx; _densIdx={}; (FEED.runs||[]).forEach(function(r){ if(r&&r.shortId&&r.est) _densIdx[r.shortId]={onMin:(r.est.svcMin||0)+(r.est.walkMin||0), driveMin:r.est.driveMin||0, dens:r.est.densityPct, bins:r.bins}; }); return _densIdx; }
+// resolve a run (incl. a virtual zone run) to its on-site/drive minutes + density
+function densEst(run){ if(!run) return null; var idx=densIdx(); var pid=run._zoneOf||run.id; var e=idx[pid]; if(!e) return null;
+  var scale=1; if(run._zoneOf){ scale = e.bins>0 ? ((run.bins||0)/e.bins) : 1; }
+  return {onMin:e.onMin*scale, driveMin:e.driveMin*scale, dens:e.dens}; }
+function onsiteHours(run){ var e=densEst(run); if(e) return (e.onMin/60)*DENS_ON*densTilt(e.dens); return (run&&run.ph?run.ph:0)*DENS_ON; }
+function driveHours(run){ var e=densEst(run); return e?(e.driveMin/60)*DENS_DR:0; }
+function densConf(run){ var e=densEst(run); if(!e) return 'est'; if(e.dens>=85||e.dens<=12) return 'low'; return 'est'; } // extreme density = tilt at bound = lower confidence
+// ---- redefine workloadOf: on-site person-hours (EXCL driving), density-aware; also track driving separately ----
+workloadOf=function(state,date){ var out={};
+  function row(e){ return out[e]=out[e]||{moved:0,cleaned:0,bins:0,hours:0,drive:0,runs:0,conf:'est'}; }
+  (state.shifts||[]).forEach(function(s){ if(!s.who) return; var o=row(s.who);
+    (s.runs||[]).forEach(function(id){ var r=runByIdOn(date,id); if(!r) return; o.runs++;
+      var share=Math.max(1,runPeople(state,id).length);
+      o.moved+=isMoved(r)?(r.bins||0):0; o.cleaned+=isClean(r)?(r.bins||0):0; o.bins+=(r.bins||0);
+      o.hours+=onsiteHours(r)/share; o.drive+=driveHours(r)/share; if(densConf(r)==='low') o.conf='low'; }); });
+  var m=state.shared||{}; Object.keys(m).forEach(function(id){ var r=runByIdOn(date,id); if(!r) return; var share=Math.max(1,runPeople(state,id).length);
+    (m[id]||[]).forEach(function(h){ if(!h.emp) return; var lead=false; (state.shifts||[]).forEach(function(s){ if(s.who===h.emp&&(s.runs||[]).indexOf(id)>=0) lead=true; }); if(lead) return;
+      var o=row(h.emp); o.runs++; o.hours+=onsiteHours(r)/share; o.drive+=driveHours(r)/share; var part=Math.round((r.bins||0)/share); o.bins+=part; if(isMoved(r))o.moved+=part; else if(isClean(r))o.cleaned+=part; if(densConf(r)==='low')o.conf='low'; }); });
+  return out;
+};
+// relabel the workload panel: on-site, area-calibrated estimate, driving separate
+if(typeof renderWorkload==='function'){ var _rwl=renderWorkload; renderWorkload=function(){ var box=$('#workload'); if(!box||!STATE) return;
+  var wl=workloadOf(STATE,DATE), names=Object.keys(wl).sort(function(a,b){return wl[b].hours-wl[a].hours;});
+  if(!names.length){ box.innerHTML=''; return; }
+  var rows=names.map(function(n){ var o=wl[n], tg=hoursTag(o.hours);
+    return '<div class="wlrow"><span class="nm">'+esc(first(n))+'</span><span class="mt">'+o.moved+' moved</span><span class="mt">'+o.cleaned+' cleaned</span><span class="mt">~'+o.hours.toFixed(1)+'h on-site</span><span class="mt" style="color:#8a98a0">+~'+o.drive.toFixed(1)+'h drive</span><span class="tag '+tg.c+'">'+tg.t+'</span>'+(o.conf==='low'?'<span class="tag light" title="Very dense/spread area — estimate less certain">rough</span>':'')+'</div>';
+  }).join('');
+  box.innerHTML='<div class="wl"><h3>Workload — <b>area-calibrated estimate</b> · on-site person-hours (<b>excludes driving</b>, shown separately) · not a measured time</h3>'+rows+'</div>';
+}; }
+// Soften the fit-check: never a hard "will/won't finish"; always an estimate; driving kept separate.
+if(typeof fitOf==='function'){ fitOf=function(winH,workH){ var sp=winH-workH;
+  if(workH<=0) return {c:'ok',t:'no work allocated yet'};
+  if(sp<-0.05) return {c:'over',t:'likely over — ~'+workH.toFixed(1)+'h on-site in a '+winH.toFixed(1)+'h window · ~'+(-sp).toFixed(1)+'h over before driving (estimate)'};
+  if(sp<1.0)  return {c:'full',t:'tight — ~'+workH.toFixed(1)+'h on-site in '+winH.toFixed(1)+'h · little room once driving is added (estimate)'};
+  return {c:'ok',t:'should fit — ~'+workH.toFixed(1)+'h on-site, ~'+sp.toFixed(1)+'h spare before driving (estimate)'};
+}; }
+// rebuild density index + re-render when a day/feed loads (indexes FEED.runs)
+var _densLoad=(typeof loadDay!=='undefined')?loadDay:null;
+if(_densLoad){ loadDay=async function(){ _densIdx=null; var rv=await _densLoad.apply(this,arguments); return rv; }; }
+
 boot();
 // Operations Hub: warn before leaving with unsaved changes.
 (function(){var h=document.getElementById('opsHub');if(h)h.addEventListener('click',function(e){if(typeof DIRTY!=='undefined'&&DIRTY&&!confirm('You have unsaved changes to this roster. Leave and lose them?'))e.preventDefault();});})();
