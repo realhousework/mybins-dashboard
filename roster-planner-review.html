@@ -786,7 +786,9 @@ function issuesOf(state,date){ var out=[], due=runsOn(date); if(!due.length) ret
   var veh={}; (state.shifts||[]).forEach(function(s){ if(s.veh&&s.who) (veh[s.veh]=veh[s.veh]||{})[s.who]=1; });
   var sh=state.shared||{}; Object.keys(sh).forEach(function(id){ (sh[id]||[]).forEach(function(h){ if(h.veh&&h.emp) (veh[h.veh]=veh[h.veh]||{})[h.emp]=1; }); });
   Object.keys(veh).forEach(function(v){ var n=Object.keys(veh[v]).length; if(n>2) out.push({sev:'r',text:v+' has '+n+' people — max 2 per vehicle'}); });
-  var wl=workloadOf(state,date); Object.keys(wl).forEach(function(e){ if(wl[e].hours>8.9) out.push({sev:'a',text:first(e)+' ~'+wl[e].hours.toFixed(1)+'h estimated — may not fit a normal day'}); });
+  var wl=workloadOf(state,date); var over=Object.keys(wl).filter(function(e){return wl[e].hours>9.5;}).sort(function(a,b){return wl[b].hours-wl[a].hours;}).slice(0,3);
+  over.forEach(function(e){ out.push({sev:'a',text:first(e)+' ~'+wl[e].hours.toFixed(1)+'h estimated — likely too much for one day, spread some work'}); });
+  if(over.length) out.push({sev:'a',text:'(this day looks heavy — balance the load before finalising)'});
   due.forEach(function(r){ if(r.type!=='CLEAN'||!r.clean) return; var c=r.clean; var unusual=(c.onceoff||0)+(c.catchup||0); if(unusual>=15) out.push({sev:'a',runId:r.id,text:(r.short||r.name)+': '+unusual+' once-off/catch-up cleans — may need help'}); });
   return out;
 }
