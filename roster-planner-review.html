@@ -129,6 +129,11 @@ label.fl{font-size:11px;color:#5b6b60;text-transform:uppercase;font-weight:700;l
 .ck ul{margin:4px 0 0;padding-left:18px;font-size:12.5px}
 .ck li.r{color:#c0392b}.ck li.a{color:#8a6d1a}
 .ck .jump{color:#2e6b47;cursor:pointer;text-decoration:underline;font-weight:700}
+.wkready{border-radius:10px;padding:8px 12px;margin:2px 0 10px;font-size:13px;font-weight:700}
+.wkready.g{background:#e7f4ec;color:#1a7a43;border:1px solid #cdebd9}
+.wkready.a{background:#fff6e5;color:#8a6d1a;border:1px solid #f0e2c4}
+.wkready.r{background:#fdecea;color:#b4452b;border:1px solid #f3c9c1}
+.wkready.n{background:#eef1ef;color:#8a938d}
 
 </style></head>
 <body><div class="wrap">
@@ -150,7 +155,7 @@ label.fl{font-size:11px;color:#5b6b60;text-transform:uppercase;font-weight:700;l
     <div><span class="dow" id="dow"></span> <span class="rotbadge" id="rot"></span></div>
     <div class="spacer"></div>
     <button class="btn ghost sm" id="reset">Reset to suggested</button>
-    <button class="btn ghost sm" id="copyweek">Copy last week</button><button class="btn" id="save">Save plan</button>
+    <button class="btn ghost sm" id="copyweek">Copy last week</button><button class="btn ghost sm" id="copyfort" title="Same fortnightly rotation (14 days ago)">Same fortnight</button><button class="btn" id="save">Save plan</button>
     <span class="saved" id="saved"></span>
   </div>
   <div class="summary" id="summary"></div>
@@ -420,7 +425,7 @@ async function loadDay(){
   renderFeedWarn();
   // try load saved plan for this exact date
   STATE=null; VERSION=0; var fromSaved=false;
-  try{ var r=await fetch('/api/roster-review/'+DATE,{cache:'no-store'}); if(r.ok){ var j=await r.json(); if(j.roster){ STATE=j.roster; VERSION=j.version||0; fromSaved=true; } } }catch(e){}
+  try{ var g=await GET_ROSTER(DATE); if(g&&g.roster){ STATE=g.roster; VERSION=(g._fromLive?0:(g.version||0)); fromSaved=true; } }catch(e){}
   if(!STATE){ STATE=suggested(); }
   else { reconcile(); } // preserve Wes's allocations, surface new/removed Zenkit work
   STATE.shifts=STATE.shifts||[]; STATE.tray=STATE.tray||[]; STATE.shared=STATE.shared||{};
@@ -454,7 +459,7 @@ async function applyLearning(){
   // or re-editing the SAME day never inflates the count; only the same choice on SEPARATE weeks adds up.
   var dates=[14,28,42,56].map(function(n){return addDaysISO(DATE,-n);});
   var results=await Promise.all(dates.map(function(pd){
-    return fetch('/api/roster-review/'+pd,{cache:'no-store'}).then(function(r){return r.ok?r.json():null;}).catch(function(){return null;});
+    return GET_ROSTER(pd);
   }));
   var own={};    // runKey -> who -> #distinct dates   (run OWNERSHIP)
   var vpref={};  // who   -> veh -> #distinct dates   (vehicle PREFERENCE, learned independently)
@@ -746,10 +751,19 @@ async function doSave(forceBase){
 var CURWEEK=0, WEEKCACHE={};
 var NSW_HOL={'2026-12-25':'Christmas Day','2026-12-26':'Boxing Day','2026-12-28':'Boxing Day (obs)','2027-01-01':"New Year's Day",'2027-01-26':'Australia Day'};
 var REVIEW_API='/api/roster-review/';
+// Reads try the isolated REVIEW store first (test saves win), then fall back to the LIVE store (real
+// confirmed history) so learning and copy use real rosters. WRITES only ever go to REVIEW.
+async function GET_ROSTER(date){
+  try{ var r=await fetch(REVIEW_API+date,{cache:'no-store'}); if(r.ok){ var j=await r.json(); if(j&&j.roster) return j; } }catch(e){}
+  try{ var r2=await fetch('/api/roster/'+date,{cache:'no-store'}); if(r2.ok){ var j2=await r2.json(); if(j2&&j2.roster){ j2._fromLive=true; return j2; } } }catch(e){}
+  return null;
+}
+async function putRoster(date,roster,base){ try{ var r=await fetch(REVIEW_API+date,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({roster:roster,baseVersion:base||0})}); var j=await r.json(); return j&&j.ok?j.version:null; }catch(e){return null;} }
 function calF(){ return (FEED.capacity&&FEED.capacity.calFactor)||0.5; }
 function runsOn(date){ return (FEED.byDate&&FEED.byDate[date])||[]; }
 function tmplKeyOf(date){ return dowName(date)+'|'+rotationOf(date); }
 function runByIdOn(date,id){ return runsOn(date).find(function(r){return r.id===id;}); }
+function suggSetOn(date){ var t=(FEED.template&&FEED.template[tmplKeyOf(date)])||{}; var s={}; (t.suggestions||[]).forEach(function(x){ if(x&&x.runId&&x.who) s[x.runId]=x.who; }); return s; }
 function suggestedOn(date){
   var t=(FEED.template&&FEED.template[tmplKeyOf(date)])||{shifts:[]};
   var due=runsOn(date), used={};
@@ -757,7 +771,27 @@ function suggestedOn(date){
   var tray=due.filter(function(r){return !used[r.id];}).map(function(r){return r.id;});
   return {shifts:shifts,tray:tray,shared:{}};
 }
-function suggSetOn(date){ var t=(FEED.template&&FEED.template[tmplKeyOf(date)])||{}; var s={}; (t.suggestions||[]).forEach(function(x){ if(x&&x.runId&&x.who) s[x.runId]=1; }); return s; }
+// Preallocate the SAME way the day view does: for runs Wes has confirmed on this weekday+rotation across
+// 3+ separate past weeks, seat them automatically; 2x become suggestions. Only confirmed rosters count.
+async function applyLearnOn(date,state,suggSet){
+  var dates=[14,28,42,56].map(function(n){return addDaysISO(date,-n);});
+  var res=await Promise.all(dates.map(function(pd){return GET_ROSTER(pd);}));
+  var own={},vpref={};
+  res.forEach(function(j){ if(!j||!j.roster)return; var rs=j.roster;
+    if(Array.isArray(rs.learn)){ var s1={}; rs.learn.forEach(function(e){ if(!e||!e.runKey||!e.who)return; var k=e.runKey+'|'+e.who; if(s1[k])return; s1[k]=1; (own[e.runKey]=own[e.runKey]||{}); own[e.runKey][e.who]=(own[e.runKey][e.who]||0)+1; }); }
+    if(Array.isArray(rs.learnVeh)){ var s2={}; rs.learnVeh.forEach(function(e){ if(!e||!e.who||!e.veh)return; var k=e.who+'|'+e.veh; if(s2[k])return; s2[k]=1; (vpref[e.who]=vpref[e.who]||{}); vpref[e.who][e.veh]=(vpref[e.who][e.veh]||0)+1; }); }
+  });
+  function topVeh(w){ var m=vpref[w]; if(!m)return ''; return Object.keys(m).sort(function(a,b){return m[b]-m[a];})[0]; }
+  var due=runsOn(date);
+  (state.tray||[]).slice().forEach(function(id){
+    var r=due.find(function(x){return x.id===id;}); if(!r||!r.runKey)return;
+    var whoC=own[r.runKey]; if(!whoC)return;
+    var best=Object.keys(whoC).sort(function(a,b){return whoC[b]-whoC[a];})[0]; var n=whoC[best]; var veh=topVeh(best);
+    if(n>=3){ var si=-1; (state.shifts||[]).forEach(function(s,i){ if(s.who===best) si=i; }); if(si<0){ state.shifts.push({who:best,veh:veh||'',runs:[id]}); } else { if(veh&&!state.shifts[si].veh) state.shifts[si].veh=veh; state.shifts[si].runs.push(id); } var ti=state.tray.indexOf(id); if(ti>=0) state.tray.splice(ti,1); }
+    else if(n>=2){ if(suggSet) suggSet[id]=best; }
+  });
+}
+async function prepareDay(date){ var st=suggestedOn(date); st.tray=st.tray||[]; st.shared={}; var sg={}; try{ await applyLearnOn(date,st,sg); }catch(e){} return {state:st,sugg:sg}; }
 function isMoved(r){ return r.type==='IN'||r.type==='OUT'; }
 function isClean(r){ return r.type==='CLEAN'; }
 function runPeople(state,id){ var out=[]; (state.shifts||[]).forEach(function(s){ if((s.runs||[]).indexOf(id)>=0 && s.who && out.indexOf(s.who)<0) out.push(s.who); }); ((state.shared||{})[id]||[]).forEach(function(h){ if(h.emp && out.indexOf(h.emp)<0) out.push(h.emp); }); return out; }
@@ -769,81 +803,122 @@ function workloadOf(state,date){ var out={}, cf=calF();
       o.moved+=isMoved(r)?(r.bins||0):0; o.cleaned+=isClean(r)?(r.bins||0):0; o.bins+=(r.bins||0);
       o.hours+=((r.ph||0)*cf)/share; }); });
   var m=state.shared||{}; Object.keys(m).forEach(function(id){ var r=runByIdOn(date,id); if(!r) return; var share=Math.max(1,runPeople(state,id).length);
-    (m[id]||[]).forEach(function(h){ if(!h.emp) return; var isLead=false; (state.shifts||[]).forEach(function(s){ if(s.who===h.emp && (s.runs||[]).indexOf(id)>=0) isLead=true; }); if(isLead) return; var o=row(h.emp); o.runs++; o.hours+=((r.ph||0)*cf)/share; var part=Math.round((r.bins||0)/share); o.bins+=part; if(isMoved(r)) o.moved+=part; else if(isClean(r)) o.cleaned+=part; }); });
+    (m[id]||[]).forEach(function(h){ if(!h.emp) return; var lead=false; (state.shifts||[]).forEach(function(s){ if(s.who===h.emp && (s.runs||[]).indexOf(id)>=0) lead=true; }); if(lead) return; var o=row(h.emp); o.runs++; o.hours+=((r.ph||0)*cf)/share; var part=Math.round((r.bins||0)/share); o.bins+=part; if(isMoved(r)) o.moved+=part; else if(isClean(r)) o.cleaned+=part; }); });
   return out;
 }
 function hoursTag(h){ if(h>8.8) return {c:'over',t:'over'}; if(h>=7.2) return {c:'full',t:'full'}; if(h<4.3) return {c:'light',t:'light'}; return {c:'ok',t:'ok'}; }
-function issuesOf(state,date){ var out=[], due=runsOn(date); if(!due.length) return out;
+// Returns {red:[],amber:[],un:n,sugg:n} issues for a state on a date.
+function issuesOf(state,date,suggSet){ var red=[],amber=[], due=runsOn(date); if(!due.length) return {red:red,amber:amber,un:0,sugg:0};
   var placed={}; (state.shifts||[]).forEach(function(s){(s.runs||[]).forEach(function(id){placed[id]=(placed[id]||0)+1;});});
-  var sugg=suggSetOn(date); var un=[], sg=[];
-  due.forEach(function(r){ if(placed[r.id]) return; if(sugg[r.id]) sg.push(r); else un.push(r); });
-  if(un.length) out.push({sev:'r',text:un.length+' job'+(un.length>1?'s':'')+' not allocated, no usual person ('+un.slice(0,3).map(function(r){return r.short||r.name;}).join(', ')+(un.length>3?'…':'')+')'});
-  if(sg.length) out.push({sev:'a',text:sg.length+' suggested job'+(sg.length>1?'s':'')+' not yet accepted — open the day to accept or assign'});
+  var tmplS=suggSetOn(date); var un=[], sg=[];
+  due.forEach(function(r){ if(placed[r.id]) return; if((suggSet&&suggSet[r.id])||tmplS[r.id]) sg.push(r); else un.push(r); });
+  if(un.length) red.push(un.length+' job'+(un.length>1?'s':'')+' not allocated, no usual person ('+un.slice(0,3).map(function(r){return r.short||r.name;}).join(', ')+(un.length>3?'…':'')+')');
+  if(sg.length) amber.push(sg.length+' suggested job'+(sg.length>1?'s':'')+' not yet accepted — open the day to accept or assign');
   var dup=Object.keys(placed).filter(function(id){return placed[id]>1;});
-  if(dup.length) out.push({sev:'r',text:dup.length+' job'+(dup.length>1?'s':'')+' given to more than one person'});
+  if(dup.length) red.push(dup.length+' job'+(dup.length>1?'s':'')+' given to more than one person');
   var whoC={}; (state.shifts||[]).forEach(function(s){ if(s.who) whoC[s.who]=(whoC[s.who]||0)+1; });
-  Object.keys(whoC).forEach(function(w){ if(whoC[w]>1) out.push({sev:'a',text:first(w)+' is on '+whoC[w]+' separate cards — check that is intended'}); });
+  Object.keys(whoC).forEach(function(w){ if(whoC[w]>1) amber.push(first(w)+' is on '+whoC[w]+' separate cards — check that is intended'); });
   var veh={}; (state.shifts||[]).forEach(function(s){ if(s.veh&&s.who) (veh[s.veh]=veh[s.veh]||{})[s.who]=1; });
   var sh=state.shared||{}; Object.keys(sh).forEach(function(id){ (sh[id]||[]).forEach(function(h){ if(h.veh&&h.emp) (veh[h.veh]=veh[h.veh]||{})[h.emp]=1; }); });
-  Object.keys(veh).forEach(function(v){ var n=Object.keys(veh[v]).length; if(n>2) out.push({sev:'r',text:v+' has '+n+' people — max 2 per vehicle'}); });
+  Object.keys(veh).forEach(function(v){ var n=Object.keys(veh[v]).length; if(n>2) red.push(v+' has '+n+' people — max 2 per vehicle'); });
   var wl=workloadOf(state,date); var over=Object.keys(wl).filter(function(e){return wl[e].hours>9.5;}).sort(function(a,b){return wl[b].hours-wl[a].hours;}).slice(0,3);
-  over.forEach(function(e){ out.push({sev:'a',text:first(e)+' ~'+wl[e].hours.toFixed(1)+'h estimated — likely too much for one day, spread some work'}); });
-  if(over.length) out.push({sev:'a',text:'(this day looks heavy — balance the load before finalising)'});
-  due.forEach(function(r){ if(r.type!=='CLEAN'||!r.clean) return; var c=r.clean; var unusual=(c.onceoff||0)+(c.catchup||0); if(unusual>=15) out.push({sev:'a',runId:r.id,text:(r.short||r.name)+': '+unusual+' once-off/catch-up cleans — may need help'}); });
-  return out;
+  over.forEach(function(e){ amber.push(first(e)+' ~'+wl[e].hours.toFixed(1)+'h estimated (excl. driving) — likely too much, spread some work'); });
+  due.forEach(function(r){ if(r.type!=='CLEAN'||!r.clean) return; var c=r.clean; var unusual=(c.onceoff||0)+(c.catchup||0); if(unusual>=15) amber.push((r.short||r.name)+': '+unusual+' once-off/catch-up cleans — may need help'); });
+  return {red:red,amber:amber,un:un.length,sugg:sg.length};
 }
-function dayStatus(date,state,saved){ var due=runsOn(date); if(!due.length) return 'n'; var iss=issuesOf(state,date); if(iss.some(function(i){return i.sev==='r';})) return 'r'; if(iss.length||!saved) return 'a'; return 'g'; }
+// green ONLY when every due run is allocated AND no issues of any kind.
+function dayStatus(date,state,suggSet){ var due=runsOn(date); if(!due.length) return 'n'; var iss=issuesOf(state,date,suggSet); if(iss.red.length) return 'r'; if(iss.amber.length) return 'a'; return 'g'; }
 function weeksList(){ var ds=(FEED.weekDates||[]).slice(), mons={}; ds.forEach(function(d){ mons[mondayOf(d)]=1; }); return Object.keys(mons).sort().map(function(mon){ var days=[]; for(var i=0;i<5;i++) days.push(addDaysISO(mon,i)); return {mon:mon,days:days}; }); }
 async function fetchDayState(date){ if(WEEKCACHE[date]) return WEEKCACHE[date];
-  var saved=false,version=0,state=null;
-  try{ var r=await fetch(REVIEW_API+date,{cache:'no-store'}); if(r.ok){ var j=await r.json(); if(j.roster){ state=j.roster; version=j.version||0; saved=true; } } }catch(e){}
-  if(!state) state=suggestedOn(date);
-  state.shifts=state.shifts||[]; state.shared=state.shared||{};
-  return WEEKCACHE[date]={state:state,saved:saved,version:version};
+  var g=await GET_ROSTER(date);
+  if(g&&g.roster){ var st=g.roster; st.shifts=st.shifts||[]; st.shared=st.shared||{}; return WEEKCACHE[date]={state:st,saved:!g._fromLive,fromLive:!!g._fromLive,version:g.version||0,sugg:{}}; }
+  var p=await prepareDay(date); return WEEKCACHE[date]={state:p.state,saved:false,fromLive:false,version:0,sugg:p.sugg};
 }
 async function renderWeek(){
   var wl=weeksList(); if(!wl.length){ $('#weekview').innerHTML='<div class="loading">No feed dates.</div>'; return; }
   if(CURWEEK>=wl.length) CURWEEK=wl.length-1; if(CURWEEK<0) CURWEEK=0;
   var wk=wl[CURWEEK];
-  $('#weekview').innerHTML='<div class="loading">Preparing the week…</div>';
+  $('#weekview').innerHTML=weekBarHtml(wk)+'<div class="loading">Preparing the week…</div>';
+  wireWeekBar();
   var recs=await Promise.all(wk.days.map(function(d){return fetchDayState(d);}));
-  var cards='', wkTotals={};
+  var cards='', wkTotals={}, nG=0,nA=0,nR=0,nWork=0;
   wk.days.forEach(function(d,i){
     var rec=recs[i], due=runsOn(d), st=rec.state;
     var allocated=0, placedW={}; (st.shifts||[]).forEach(function(s){(s.runs||[]).forEach(function(id){allocated++;placedW[id]=1;});});
-    var suggW=suggSetOn(d), suggN=0, un=0;
-    due.forEach(function(r){ if(placedW[r.id]) return; if(suggW[r.id]) suggN++; else un++; });
-    var status=dayStatus(d,st,rec.saved), hol=NSW_HOL[d];
-    var wk1=workloadOf(st,d); Object.keys(wk1).forEach(function(e){ var a=wkTotals[e]=wkTotals[e]||{hours:0}; a.hours+=wk1[e].hours; });
-    var iss=due.length?issuesOf(st,d):[];
+    var tmplS=suggSetOn(d), suggN=0, un=0;
+    due.forEach(function(r){ if(placedW[r.id]) return; if((rec.sugg&&rec.sugg[r.id])||tmplS[r.id]) suggN++; else un++; });
+    var status=due.length?dayStatus(d,st,rec.sugg):'n', hol=NSW_HOL[d];
+    if(due.length){ nWork++; if(status==='g')nG++; else if(status==='a')nA++; else nR++; }
+    var w1=workloadOf(st,d); Object.keys(w1).forEach(function(e){ var a=wkTotals[e]=wkTotals[e]||{hours:0}; a.hours+=w1[e].hours; });
+    var iss=due.length?issuesOf(st,d,rec.sugg):{red:[],amber:[]};
     var issHtml;
     if(!due.length) issHtml='<div class="iss"><span class="ai">'+esc(hol||'No runs due')+' — non-working day</span></div>';
-    else { var rr=iss.filter(function(x){return x.sev==='r';}), aa=iss.filter(function(x){return x.sev==='a';});
-      if(rr.length||aa.length) issHtml='<div class="iss">'+rr.slice(0,2).map(function(x){return '<div class="ri">• '+esc(x.text)+'</div>';}).join('')+aa.slice(0,2).map(function(x){return '<div class="ai">• '+esc(x.text)+'</div>';}).join('')+'</div>';
-      else issHtml='<div class="iss"><span class="ai" style="color:#1a7a43">• looks ready</span></div>';
-    }
-    var stTag=!due.length?'<span class="st off">non-working</span>':(rec.saved?'<span class="st conf">confirmed v'+rec.version+'</span>':'<span class="st draft">draft from history</span>');
+    else if(iss.red.length||iss.amber.length) issHtml='<div class="iss">'+iss.red.slice(0,2).map(function(x){return '<div class="ri">• '+esc(x)+'</div>';}).join('')+iss.amber.slice(0,2).map(function(x){return '<div class="ai">• '+esc(x)+'</div>';}).join('')+'</div>';
+    else issHtml='<div class="iss"><span class="ai" style="color:#1a7a43">• ready</span></div>';
+    var stTag=!due.length?'<span class="st off">non-working</span>':(status==='g'?'<span class="st conf">ready'+(rec.saved?' · saved':'')+'</span>':(rec.saved?'<span class="st draft">saved · needs work</span>':'<span class="st draft">prepared draft</span>'));
     cards+='<div class="wkcard" data-day="'+d+'"><span class="dd '+status+'"></span><div class="wd">'+esc(dowName(d))+'</div><h4>'+esc(shortDay(d))+'</h4>'+stTag+
       (due.length?('<ul><li><span class="b">'+(st.shifts||[]).length+'</span> staff · <span class="b">'+due.length+'</span> runs</li><li><span class="b">'+allocated+'</span> allocated'+(suggN?(' · <span class="b" style="color:#8a6d1a">'+suggN+'</span> suggested'):'')+(un?(' · <span class="b" style="color:#c0392b">'+un+'</span> unassigned'):'')+'</li></ul>'):'')+
       issHtml+'</div>';
   });
-  var rot=rotationOf(wk.mon)==='W1'?'Week 1':'Week 2';
-  var head='<div class="wkhd"><button class="wknav" id="wprev">‹</button><div class="wktitle">'+esc(shortDay(wk.mon))+' – '+esc(shortDay(wk.days[4]))+' · '+rot+'</div><button class="wknav" id="wnext">›</button></div>';
+  var banner;
+  if(nWork===0) banner='<div class="wkready n">No working days in this week.</div>';
+  else if(nG===nWork) banner='<div class="wkready g">✓ Week ready — all '+nWork+' days allocated and checks passed. Review &amp; save.</div>';
+  else banner='<div class="wkready '+(nR?'r':'a')+'">'+nG+' ready · '+nA+' need attention'+(nR?(' · '+nR+' missing work'):'')+'. Open the amber/red days to finish.</div>';
   var names=Object.keys(wkTotals).sort(function(a,b){return wkTotals[b].hours-wkTotals[a].hours;});
-  var roll=names.length?('<div class="wkwl"><b>Week load (estimated):</b> '+names.slice(0,8).map(function(n){return esc(first(n))+' ~'+wkTotals[n].hours.toFixed(0)+'h';}).join(' · ')+'</div>'):'';
-  $('#weekview').innerHTML=head+'<div class="wkgrid">'+cards+'</div>'+roll;
+  var roll=names.length?('<div class="wkwl"><b>Week load (estimated, excl. driving):</b> '+names.slice(0,8).map(function(n){return esc(first(n))+' ~'+wkTotals[n].hours.toFixed(0)+'h';}).join(' · ')+'</div>'):'';
+  $('#weekview').innerHTML=weekBarHtml(wk)+banner+'<div class="wkgrid">'+cards+'</div>'+roll;
+  wireWeekBar();
   Array.prototype.forEach.call(document.querySelectorAll('.wkcard'),function(c){ c.onclick=function(){ showDay(c.dataset.day); }; });
+}
+function weekBarHtml(wk){ var rot=rotationOf(wk.mon)==='W1'?'Week 1':'Week 2';
+  return '<div class="wkhd"><button class="wknav" id="wprev">‹</button><div class="wktitle">'+esc(shortDay(wk.mon))+' – '+esc(shortDay(wk.days[4]))+' · '+rot+'</div><button class="wknav" id="wnext">›</button>'+
+    '<span style="flex:1"></span>'+
+    '<button class="btn ghost sm" id="cpWeek7">⧉ Copy last week</button>'+
+    '<button class="btn ghost sm" id="cpWeek14" title="Same fortnightly rotation — matches recurring cleans better">⧉ Same fortnight</button></div>';
+}
+function wireWeekBar(){
   var wp=$('#wprev'),wn=$('#wnext'); if(wp)wp.onclick=function(){ if(CURWEEK>0){CURWEEK--;renderWeek();} }; if(wn)wn.onclick=function(){ if(CURWEEK<weeksList().length-1){CURWEEK++;renderWeek();} };
+  var c7=$('#cpWeek7'); if(c7)c7.onclick=function(){ copyWeek(-7,'last week'); };
+  var c14=$('#cpWeek14'); if(c14)c14.onclick=function(){ copyWeek(-14,'the same fortnight (14 days ago)'); };
+}
+function buildCopy(srcRoster,srcDate,targetDate){
+  var due=runsOn(targetDate), dueById={}, dueByKey={}; due.forEach(function(x){ dueById[x.id]=x; if(x.runKey)(dueByKey[x.runKey]=dueByKey[x.runKey]||[]).push(x.id); });
+  var usedT={};
+  function mapRun(id){ if(dueById[id]&&!usedT[id]){usedT[id]=1;return id;} var sr=runByIdOn(srcDate,id); if(sr&&sr.runKey){ var list=dueByKey[sr.runKey]||[]; for(var k=0;k<list.length;k++){ if(!usedT[list[k]]){usedT[list[k]]=1;return list[k];} } } return null; }
+  var carried=0;
+  var shifts=(srcRoster.shifts||[]).map(function(s){ var rs=[]; (s.runs||[]).forEach(function(id){ var t=mapRun(id); if(t){rs.push(t);carried++;} }); return {who:s.who,veh:s.veh,runs:rs}; });
+  var placed={}; shifts.forEach(function(s){s.runs.forEach(function(id){placed[id]=1;});});
+  var tray=due.filter(function(x){return !placed[x.id];}).map(function(x){return x.id;});
+  var shared={}; var sm=srcRoster.shared||{}; Object.keys(sm).forEach(function(id){ if(dueById[id]&&placed[id]) shared[id]=sm[id]; });
+  return {shifts:shifts,tray:tray,shared:shared,crews:srcRoster.crews||{},carried:carried};
+}
+async function copyWeek(offset,label){
+  var wk=weeksList()[CURWEEK]; if(!wk) return;
+  var tgt=await Promise.all(wk.days.map(function(d){ return fetch(REVIEW_API+d,{cache:'no-store'}).then(function(r){return r.ok?r.json():null;}).catch(function(){return null;}); }));
+  var savedT=wk.days.filter(function(d,i){ return tgt[i]&&tgt[i].roster; });
+  if(savedT.length && !confirm('This will replace your saved plans for '+savedT.map(function(d){return shortDay(d);}).join(', ')+' with '+label+", applied to this week's actual Zenkit jobs.\n\nContinue?")) return;
+  var ex=$('#ckbox'); if(ex)ex.remove();
+  $('#weekview').insertAdjacentHTML('afterbegin','<div class="ck" id="ckbox"><div class="loading">Preparing the week from '+esc(label)+'…</div></div>');
+  var done=0,noSrc=0;
+  for(var i=0;i<wk.days.length;i++){ var d=wk.days[i]; if(!runsOn(d).length) continue; var sd=addDaysISO(d,offset);
+    var src=await GET_ROSTER(sd); if(!src||!src.roster){ noSrc++; continue; }
+    var b=buildCopy(src.roster,sd,d);
+    var base=(tgt[i]&&tgt[i].roster)?(tgt[i].version||0):0;
+    var v=await putRoster(d,{shifts:b.shifts,tray:b.tray,shared:b.shared,crews:b.crews,learn:src.roster.learn||[],learnVeh:src.roster.learnVeh||[]},base);
+    if(v!=null) done++;
+  }
+  WEEKCACHE={}; var cb=$('#ckbox'); if(cb)cb.remove(); await renderWeek();
+  toast('Prepared '+done+' day'+(done!==1?'s':'')+' from '+label+(noSrc?(' · '+noSrc+' had no saved source'):'')+' — open amber/red days to adjust.');
 }
 async function checkWeek(){
-  var wl=weeksList(), wk=wl[CURWEEK]||wl[0]; if(!wk) return;
+  var wkl=weeksList(), wk=wkl[CURWEEK]||wkl[0]; if(!wk) return;
   var ex=$('#ckbox'); if(ex) ex.remove();
   $('#weekview').insertAdjacentHTML('afterbegin','<div class="ck" id="ckbox"><div class="loading">Checking…</div></div>');
   var recs=await Promise.all(wk.days.map(function(d){return fetchDayState(d);}));
   var html='<h3>✓ Check the week — '+esc(shortDay(wk.mon))+' to '+esc(shortDay(wk.days[4]))+'</h3>', anyIss=false;
-  wk.days.forEach(function(d,i){ var due=runsOn(d); if(!due.length) return; var st=recs[i].state, iss=issuesOf(st,d);
-    if(!iss.length){ html+='<div class="ckday"><b>'+esc(shortDay(d))+'</b> — <span class="ok">all clear</span></div>'; return; }
-    anyIss=true; html+='<div class="ckday"><b>'+esc(shortDay(d))+'</b><ul>'+iss.map(function(x){return '<li class="'+x.sev+'">'+esc(x.text)+' <span class="jump" data-j="'+d+'">open</span></li>';}).join('')+'</ul></div>';
+  wk.days.forEach(function(d,i){ var due=runsOn(d); if(!due.length) return; var st=recs[i].state, iss=issuesOf(st,d,recs[i].sugg); var all=iss.red.concat(iss.amber);
+    if(!all.length){ html+='<div class="ckday"><b>'+esc(shortDay(d))+'</b> — <span class="ok">all clear</span></div>'; return; }
+    anyIss=true; html+='<div class="ckday"><b>'+esc(shortDay(d))+'</b><ul>'+iss.red.map(function(x){return '<li class="r">'+esc(x)+' <span class="jump" data-j="'+d+'">open</span></li>';}).join('')+iss.amber.map(function(x){return '<li class="a">'+esc(x)+' <span class="jump" data-j="'+d+'">open</span></li>';}).join('')+'</ul></div>';
   });
   if(!anyIss) html='<h3>✓ Check the week</h3><div class="ckday" style="color:#1a7a43;font-weight:700">Nothing missing or doubled up this week. Ready to finalise.</div>';
   html+='<div style="margin-top:8px"><button class="btn ghost sm" id="ckclose">Close</button></div>';
@@ -851,25 +926,17 @@ async function checkWeek(){
   Array.prototype.forEach.call(document.querySelectorAll('[data-j]'),function(b){ b.onclick=function(){ showDay(b.dataset.j); }; });
   var cc=$('#ckclose'); if(cc) cc.onclick=function(){ var b=$('#ckbox'); if(b)b.remove(); };
 }
-async function copyLastWeek(){
+async function copyLastWeek(offset,label){
   if(!DATE) return;
-  if((VERSION>0||DIRTY) && !confirm('Replace the current plan for '+shortDay(DATE)+" with last week's staff & area arrangement, applied to THIS week's actual Zenkit jobs?\n\nYour current allocations for this day will be replaced.")) return;
-  var cands=[{d:addDaysISO(DATE,-7),lbl:'last week ('+(rotationOf(addDaysISO(DATE,-7))==='W1'?'Week 1':'Week 2')+')'},{d:addDaysISO(DATE,-14),lbl:'the '+dowName(DATE)+' two weeks ago (same rotation)'}];
-  var src=null,srcDate=null,label='';
-  for(var i=0;i<cands.length;i++){ var c=cands[i]; var j=await fetch(REVIEW_API+c.d,{cache:'no-store'}).then(function(x){return x.ok?x.json():null;}).catch(function(){return null;}); if(j&&j.roster){ src=j.roster; srcDate=c.d; label=c.lbl; break; } }
-  if(!src){ toast('No saved roster for the previous '+dowName(DATE)+' yet — keeping the usual suggestion.'); return; }
-  var due=dueRuns(), dueById={}, dueByKey={}; due.forEach(function(x){ dueById[x.id]=x; if(x.runKey)(dueByKey[x.runKey]=dueByKey[x.runKey]||[]).push(x.id); });
-  var usedT={};
-  function mapRun(srcId){ if(dueById[srcId]&&!usedT[srcId]){ usedT[srcId]=1; return srcId; } var sr=runByIdOn(srcDate,srcId); if(sr&&sr.runKey){ var list=dueByKey[sr.runKey]||[]; for(var k=0;k<list.length;k++){ if(!usedT[list[k]]){ usedT[list[k]]=1; return list[k]; } } } return null; }
-  var carried=0,dropped=0;
-  var shifts=(src.shifts||[]).map(function(s){ var rs=[]; (s.runs||[]).forEach(function(id){ var t=mapRun(id); if(t){rs.push(t);carried++;} else dropped++; }); return {veh:s.veh,who:s.who,runs:rs}; });
-  var placed={}; shifts.forEach(function(s){(s.runs||[]).forEach(function(id){placed[id]=1;});});
-  var tray=due.filter(function(x){return !placed[x.id];}).map(function(x){return x.id;});
-  var shared={}; var sm=src.shared||{}; Object.keys(sm).forEach(function(id){ if(dueById[id]&&placed[id]) shared[id]=sm[id]; });
-  STATE={shifts:shifts,tray:tray,shared:shared,crews:src.crews||{}}; DIRTY=true; STATE._fromSaved=false;
-  CONF_RUN={}; CONF_VEH={}; (src.learn||[]).forEach(function(e){if(e&&e.runKey&&e.who)CONF_RUN[e.runKey]=e.who;}); (src.learnVeh||[]).forEach(function(e){if(e&&e.who&&e.veh)CONF_VEH[e.who]=e.veh;});
+  if((VERSION>0||DIRTY) && !confirm('Replace the current plan for '+shortDay(DATE)+' with '+label+", applied to THIS week's actual Zenkit jobs?\n\nYour current allocations for this day will be replaced.")) return;
+  var sd=addDaysISO(DATE,offset);
+  var src=await GET_ROSTER(sd);
+  if(!src||!src.roster){ toast('No saved roster for '+shortDay(sd)+' — keeping the current plan.'); return; }
+  var b=buildCopy(src.roster,sd,DATE);
+  STATE={shifts:b.shifts,tray:b.tray,shared:b.shared,crews:b.crews}; DIRTY=true; STATE._fromSaved=false;
+  CONF_RUN={}; CONF_VEH={}; (src.roster.learn||[]).forEach(function(e){if(e&&e.runKey&&e.who)CONF_RUN[e.runKey]=e.who;}); (src.roster.learnVeh||[]).forEach(function(e){if(e&&e.who&&e.veh)CONF_VEH[e.who]=e.veh;});
   buildSuggestions(); migrateShared(); render();
-  toast('Copied '+label+': '+carried+' run'+(carried!==1?'s':'')+' carried · '+tray.length+' unassigned'+(dropped?(' · '+dropped+' not due this week'):''));
+  toast('Copied '+label+': '+b.carried+' run'+(b.carried!==1?'s':'')+' carried · '+b.tray.length+' unassigned');
 }
 function renderWorkload(){ var box=$('#workload'); if(!box||!STATE) return;
   var wl=workloadOf(STATE,DATE), names=Object.keys(wl).sort(function(a,b){return wl[b].hours-wl[a].hours;});
@@ -877,12 +944,13 @@ function renderWorkload(){ var box=$('#workload'); if(!box||!STATE) return;
   var rows=names.map(function(n){ var o=wl[n], tg=hoursTag(o.hours);
     return '<div class="wlrow"><span class="nm">'+esc(first(n))+'</span><span class="mt">'+o.moved+' moved</span><span class="mt">'+o.cleaned+' cleaned</span><span class="mt">~'+o.hours.toFixed(1)+'h</span><span class="tag '+tg.c+'">'+tg.t+'</span></div>';
   }).join('');
-  box.innerHTML='<div class="wl"><h3>Workload — estimated (moved = In/Out bins · cleaned = Clean bins · hours calibrated, driving not included)</h3>'+rows+'</div>';
+  box.innerHTML='<div class="wl"><h3>Workload — estimated · moved = In/Out bins · cleaned = Clean bins · hours are an estimate and <b>do not include driving time</b></h3>'+rows+'</div>';
 }
 function showDay(date){ if(date){ DATE=date; var dp=$('#date'); if(dp)dp.value=date; } $('#weekview').style.display='none'; $('#dayview').style.display=''; var tw=$('#tabWeek'),td=$('#tabDay'); if(tw)tw.classList.remove('on'); if(td)td.classList.add('on'); loadDay(); }
 function showWeek(){ WEEKCACHE={}; $('#dayview').style.display='none'; $('#weekview').style.display=''; var tw=$('#tabWeek'),td=$('#tabDay'); if(td)td.classList.remove('on'); if(tw)tw.classList.add('on'); renderWeek(); }
 function initViews(){
-  var cw=$('#copyweek'); if(cw) cw.onclick=function(){ copyLastWeek(); };
+  var cw=$('#copyweek'); if(cw) cw.onclick=function(){ copyLastWeek(-7,'last week ('+(rotationOf(addDaysISO(DATE,-7))==='W1'?'Week 1':'Week 2')+')'); };
+  var cwf=$('#copyfort'); if(cwf) cwf.onclick=function(){ copyLastWeek(-14,'the same fortnight (14 days ago)'); };
   var tw=$('#tabWeek'); if(tw) tw.onclick=function(){ showWeek(); };
   var td=$('#tabDay'); if(td) td.onclick=function(){ showDay(); };
   var ck=$('#checkWeek'); if(ck) ck.onclick=function(){ checkWeek(); };
