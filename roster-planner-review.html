@@ -852,21 +852,22 @@ async function checkWeek(){
 async function copyLastWeek(){
   if(!DATE) return;
   if((VERSION>0||DIRTY) && !confirm('Replace the current plan for '+shortDay(DATE)+" with last week's staff & area arrangement, applied to THIS week's actual Zenkit jobs?\n\nYour current allocations for this day will be replaced.")) return;
-  var prev=addDaysISO(DATE,-14), src=null, label='last '+dowName(DATE)+' ('+rotLabel()+')';
-  var r=await fetch(REVIEW_API+prev,{cache:'no-store'}).then(function(x){return x.ok?x.json():null;}).catch(function(){return null;});
-  if(r&&r.roster) src=r.roster;
-  if(!src){ var p7=addDaysISO(DATE,-7); var r2=await fetch(REVIEW_API+p7,{cache:'no-store'}).then(function(x){return x.ok?x.json():null;}).catch(function(){return null;}); if(r2&&r2.roster){ src=r2.roster; label='last week ('+(rotationOf(p7)==='W1'?'Week 1':'Week 2')+' rotation — cleans may differ)'; } }
+  var cands=[{d:addDaysISO(DATE,-7),lbl:'last week ('+(rotationOf(addDaysISO(DATE,-7))==='W1'?'Week 1':'Week 2')+')'},{d:addDaysISO(DATE,-14),lbl:'the '+dowName(DATE)+' two weeks ago (same rotation)'}];
+  var src=null,srcDate=null,label='';
+  for(var i=0;i<cands.length;i++){ var c=cands[i]; var j=await fetch(REVIEW_API+c.d,{cache:'no-store'}).then(function(x){return x.ok?x.json():null;}).catch(function(){return null;}); if(j&&j.roster){ src=j.roster; srcDate=c.d; label=c.lbl; break; } }
   if(!src){ toast('No saved roster for the previous '+dowName(DATE)+' yet — keeping the usual suggestion.'); return; }
-  var due=dueRuns(), dueById={}; due.forEach(function(x){dueById[x.id]=x;});
+  var due=dueRuns(), dueById={}, dueByKey={}; due.forEach(function(x){ dueById[x.id]=x; if(x.runKey)(dueByKey[x.runKey]=dueByKey[x.runKey]||[]).push(x.id); });
+  var usedT={};
+  function mapRun(srcId){ if(dueById[srcId]&&!usedT[srcId]){ usedT[srcId]=1; return srcId; } var sr=runByIdOn(srcDate,srcId); if(sr&&sr.runKey){ var list=dueByKey[sr.runKey]||[]; for(var k=0;k<list.length;k++){ if(!usedT[list[k]]){ usedT[list[k]]=1; return list[k]; } } } return null; }
   var carried=0,dropped=0;
-  var shifts=(src.shifts||[]).map(function(s){ var rs=(s.runs||[]).filter(function(id){ if(dueById[id]){carried++;return true;} dropped++; return false; }); return {veh:s.veh,who:s.who,runs:rs}; });
+  var shifts=(src.shifts||[]).map(function(s){ var rs=[]; (s.runs||[]).forEach(function(id){ var t=mapRun(id); if(t){rs.push(t);carried++;} else dropped++; }); return {veh:s.veh,who:s.who,runs:rs}; });
   var placed={}; shifts.forEach(function(s){(s.runs||[]).forEach(function(id){placed[id]=1;});});
   var tray=due.filter(function(x){return !placed[x.id];}).map(function(x){return x.id;});
-  var shared={}; var sm=src.shared||{}; Object.keys(sm).forEach(function(id){ if(dueById[id]) shared[id]=sm[id]; });
+  var shared={}; var sm=src.shared||{}; Object.keys(sm).forEach(function(id){ if(dueById[id]&&placed[id]) shared[id]=sm[id]; });
   STATE={shifts:shifts,tray:tray,shared:shared,crews:src.crews||{}}; DIRTY=true; STATE._fromSaved=false;
   CONF_RUN={}; CONF_VEH={}; (src.learn||[]).forEach(function(e){if(e&&e.runKey&&e.who)CONF_RUN[e.runKey]=e.who;}); (src.learnVeh||[]).forEach(function(e){if(e&&e.who&&e.veh)CONF_VEH[e.who]=e.veh;});
   buildSuggestions(); migrateShared(); render();
-  toast('Copied '+label+': '+carried+' run'+(carried!==1?'s':'')+' carried · '+tray.length+' unassigned'+(dropped?(' · '+dropped+' no longer due'):''));
+  toast('Copied '+label+': '+carried+' run'+(carried!==1?'s':'')+' carried · '+tray.length+' unassigned'+(dropped?(' · '+dropped+' not due this week'):''));
 }
 function renderWorkload(){ var box=$('#workload'); if(!box||!STATE) return;
   var wl=workloadOf(STATE,DATE), names=Object.keys(wl).sort(function(a,b){return wl[b].hours-wl[a].hours;});
