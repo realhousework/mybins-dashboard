@@ -1259,10 +1259,10 @@ workloadOf=function(state,date){ var out={};
     (s.runs||[]).forEach(function(id){ var r=runByIdOn(date,id); if(!r) return; o.runs++;
       var share=Math.max(1,runPeople(state,id).length);
       o.moved+=isMoved(r)?(r.bins||0):0; o.cleaned+=isClean(r)?(r.bins||0):0; o.bins+=(r.bins||0);
-      o.hours+=onsiteHours(r)/share; o.drive+=driveHours(r)/share; if(densConf(r)==='low') o.conf='low'; }); });
+      var _oh=onsiteHours(r)/share,_dh=driveHours(r)/share; o.onsite=(o.onsite||0)+_oh; o.drive+=_dh; o.hours+=_oh+_dh; if(densConf(r)==='low') o.conf='low'; }); });
   var m=state.shared||{}; Object.keys(m).forEach(function(id){ var r=runByIdOn(date,id); if(!r) return; var share=Math.max(1,runPeople(state,id).length);
     (m[id]||[]).forEach(function(h){ if(!h.emp) return; var lead=false; (state.shifts||[]).forEach(function(s){ if(s.who===h.emp&&(s.runs||[]).indexOf(id)>=0) lead=true; }); if(lead) return;
-      var o=row(h.emp); o.runs++; o.hours+=onsiteHours(r)/share; o.drive+=driveHours(r)/share; var part=Math.round((r.bins||0)/share); o.bins+=part; if(isMoved(r))o.moved+=part; else if(isClean(r))o.cleaned+=part; if(densConf(r)==='low')o.conf='low'; }); });
+      var o=row(h.emp); o.runs++; var _oh2=onsiteHours(r)/share,_dh2=driveHours(r)/share; o.onsite=(o.onsite||0)+_oh2; o.drive+=_dh2; o.hours+=_oh2+_dh2; var part=Math.round((r.bins||0)/share); o.bins+=part; if(isMoved(r))o.moved+=part; else if(isClean(r))o.cleaned+=part; if(densConf(r)==='low')o.conf='low'; }); });
   return out;
 };
 // relabel the workload panel: on-site, area-calibrated estimate, driving separate
@@ -1270,16 +1270,16 @@ if(typeof renderWorkload==='function'){ var _rwl=renderWorkload; renderWorkload=
   var wl=workloadOf(STATE,DATE), names=Object.keys(wl).sort(function(a,b){return wl[b].hours-wl[a].hours;});
   if(!names.length){ box.innerHTML=''; return; }
   var rows=names.map(function(n){ var o=wl[n], tg=hoursTag(o.hours);
-    return '<div class="wlrow"><span class="nm">'+esc(first(n))+'</span><span class="mt">'+o.moved+' moved</span><span class="mt">'+o.cleaned+' cleaned</span><span class="mt">~'+o.hours.toFixed(1)+'h on-site</span><span class="mt" style="color:#8a98a0">+~'+o.drive.toFixed(1)+'h drive</span><span class="tag '+tg.c+'">'+tg.t+'</span>'+(o.conf==='low'?'<span class="tag light" title="Very dense/spread area — estimate less certain">rough</span>':'')+'</div>';
+    return '<div class="wlrow"><span class="nm">'+esc(first(n))+'</span><span class="mt">'+o.moved+' moved</span><span class="mt">'+o.cleaned+' cleaned</span><span class="mt">~'+o.hours.toFixed(1)+'h</span><span class="mt" style="color:#8a98a0">'+(o.onsite||0).toFixed(1)+' on-site + '+o.drive.toFixed(1)+' drive</span><span class="tag '+tg.c+'">'+tg.t+'</span>'+(o.conf==='low'?'<span class="tag light" title="Very dense/spread area — estimate less certain">rough</span>':'')+'</div>';
   }).join('');
-  box.innerHTML='<div class="wl"><h3>Workload — <b>area-calibrated estimate</b> · on-site person-hours (<b>excludes driving</b>, shown separately) · not a measured time</h3>'+rows+'</div>';
+  box.innerHTML='<div class="wl"><h3>Workload — <b>area-calibrated estimate</b> · person-hours = on-site + driving (<b>driving shown separately</b>) · not a measured time</h3>'+rows+'</div>';
 }; }
 // Soften the fit-check: never a hard "will/won't finish"; always an estimate; driving kept separate.
 if(typeof fitOf==='function'){ fitOf=function(winH,workH){ var sp=winH-workH;
   if(workH<=0) return {c:'ok',t:'no work allocated yet'};
-  if(sp<-0.05) return {c:'over',t:'likely over — ~'+workH.toFixed(1)+'h on-site in a '+winH.toFixed(1)+'h window · ~'+(-sp).toFixed(1)+'h over before driving (estimate)'};
-  if(sp<1.0)  return {c:'full',t:'tight — ~'+workH.toFixed(1)+'h on-site in '+winH.toFixed(1)+'h · little room once driving is added (estimate)'};
-  return {c:'ok',t:'should fit — ~'+workH.toFixed(1)+'h on-site, ~'+sp.toFixed(1)+'h spare before driving (estimate)'};
+  if(sp<-0.05) return {c:'over',t:'likely over — ~'+workH.toFixed(1)+'h work (incl driving) in a '+winH.toFixed(1)+'h window · ~'+(-sp).toFixed(1)+'h over (estimate)'};
+  if(sp<1.0)  return {c:'full',t:'tight — ~'+workH.toFixed(1)+'h work (incl driving) in '+winH.toFixed(1)+'h window (estimate)'};
+  return {c:'ok',t:'should fit — ~'+workH.toFixed(1)+'h work (incl driving), ~'+sp.toFixed(1)+'h spare (estimate)'};
 }; }
 // rebuild density index + re-render when a day/feed loads (indexes FEED.runs)
 var _densLoad=(typeof loadDay!=='undefined')?loadDay:null;
