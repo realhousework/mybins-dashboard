@@ -977,12 +977,11 @@ function initViews(){
   showWeek();
 }
 /* ===================== PHASE 2 — A) START/FINISH TIMES + FIT CHECK, B) DRAG REORDER =====================
-   Both are UI layers over data that already saves. A stores a window per employee in STATE.times
-   (auto-saved with the roster). The fit check reuses the calibrated workload hours (excl. driving) and
-   accounts for people sharing a run (workloadOf already splits a shared run's hours across everyone on it).
-   B reorders the runs array that already saves and is already checked — it reorders RUNS, not individual
-   bins inside a run (the planner holds no per-bin list). The old "move ▾" menu stays as a fallback. */
-// ---- time helpers (accept "7:00am" from mowing OR "07:00" from the time inputs) ----
+   A stores a window per employee in STATE.times (auto-saved). Source priority: Wes override > real Deputy
+   rostered time (when the feed/endpoint provides one) > fitted around Blake's mowing window > clearly-labelled
+   default. The fit check reuses calibrated workload hours and NEVER promises completion: driving is excluded
+   and the wording says so. Hours split across everyone on a shared run (workloadOf already does this).
+   B reorders the runs array (not individual bins — the planner holds no per-bin list); the move menu stays. */
 function t2m(s){ if(s==null) return null; s=String(s).trim().toLowerCase(); if(!s) return null;
   var ap=null; if(/am$/.test(s)){ap='a';s=s.replace(/am$/,'');} else if(/pm$/.test(s)){ap='p';s=s.replace(/pm$/,'');}
   s=s.trim(); var p=s.split(':'); var h=parseInt(p[0],10); var mi=p[1]?parseInt(p[1],10):0; if(isNaN(h))return null; if(isNaN(mi))mi=0;
@@ -990,14 +989,20 @@ function t2m(s){ if(s==null) return null; s=String(s).trim().toLowerCase(); if(!
 function m2hhmm(m){ if(m==null)return''; m=((m%1440)+1440)%1440; var h=Math.floor(m/60),mi=m%60; return (h<10?'0':'')+h+':'+(mi<10?'0':'')+mi; }
 function m2disp(m){ if(m==null)return''; m=((m%1440)+1440)%1440; var h=Math.floor(m/60),mi=m%60; var ap=h>=12?'pm':'am'; var hh=h%12; if(hh===0)hh=12; return hh+(mi?':'+(mi<10?'0':'')+mi:'')+ap; }
 var DEF_START=7*60, DEF_FIN=15*60+30; // 7:00am–3:30pm standard bins day (default, NOT confirmed Deputy data)
-// Real Deputy mowing window for a person today, if Blake has committed them (read-only).
+// --- real Deputy bins rostered times (read-only). Lit up automatically when the feed/endpoint provides them.
+// Inert and harmless until that source exists (a 404 just leaves it empty).
+var BINS_TIMES={}, BINS_TIMES_WEEK=null;
+async function ensureBinsTimes(date){ if(!date) return; var wk=mondayOf(date); if(BINS_TIMES_WEEK===wk) return; BINS_TIMES_WEEK=wk; BINS_TIMES={};
+  try{ var r=await fetch('/api/bins-roster-times?week='+wk,{cache:'no-store'}); if(r.ok){ var j=await r.json(); if(j&&j.ok&&j.days) BINS_TIMES=j.days; } }catch(e){} }
+function deputyTimeFor(who,date){ var day=BINS_TIMES&&BINS_TIMES[date]; if(!day) return null; var e=day[who]||day[first(who)]; if(!e) return null;
+  var s=t2m(e.start), f=t2m(e.finish!=null?e.finish:e.end); if(s==null||f==null) return null; return {start:s,finish:f,conf:e.confirmed!==false}; }
 function mowWindowFor(who){ try{ if(typeof mowCommitForDate!=='function')return null; var c=mowCommitForDate(); if(!c||!c.employees)return null;
   var k=first(who||'').toLowerCase(); var e=c.employees.filter(function(x){return first(x.name||'').toLowerCase()===k;})[0]; if(!e)return null;
   return {start:t2m(e.start),end:t2m(e.end),part:!!e.part,conf:e.timingConfirmed!==false}; }catch(_){return null;} }
-// Window to SHOW for a person. Wes's own entry wins; else fit bins around Blake's real mowing window
-// (the only real Deputy times available); else the clearly-labelled standard default.
 function resolveWin(who){ STATE.times=STATE.times||{}; var saved=STATE.times[who];
   if(saved&&saved.src==='wes'&&saved.start!=null&&saved.finish!=null) return {start:saved.start,finish:saved.finish,src:'wes'};
+  var dp=deputyTimeFor(who,DATE);
+  if(dp) return {start:dp.start,finish:dp.finish,src:'deputy',conf:dp.conf};
   var mw=mowWindowFor(who);
   if(mw&&mw.part&&mw.start!=null&&mw.end!=null){
     if(mw.start<=DEF_START+30) return {start:mw.end,finish:Math.max(mw.end+60,DEF_FIN),src:'mow',note:'after mowing '+m2disp(mw.start)+'–'+m2disp(mw.end)+(mw.conf?'':' (unconfirmed)')};
@@ -1005,11 +1010,12 @@ function resolveWin(who){ STATE.times=STATE.times||{}; var saved=STATE.times[who
   }
   return {start:DEF_START,finish:DEF_FIN,src:'default'};
 }
+// Fit check — deliberately never promises completion; driving is excluded and the wording makes that explicit.
 function fitOf(winH,workH){ var sp=winH-workH;
   if(workH<=0) return {c:'ok',t:'no work allocated yet'};
-  if(sp<-0.05) return {c:'over',t:"won't fit — ~"+workH.toFixed(1)+'h work in a '+winH.toFixed(1)+'h window · ~'+(-sp).toFixed(1)+'h over (excl. driving)'};
-  if(sp<0.75) return {c:'full',t:'tight — ~'+workH.toFixed(1)+'h work in '+winH.toFixed(1)+'h (excl. driving)'};
-  return {c:'ok',t:'fits — ~'+workH.toFixed(1)+'h work · ~'+sp.toFixed(1)+'h spare (excl. driving)'};
+  if(sp<-0.05) return {c:'over',t:"won't fit — ~"+workH.toFixed(1)+'h of work in a '+winH.toFixed(1)+'h window · ~'+(-sp).toFixed(1)+'h over before any driving'};
+  if(sp<1.0)  return {c:'full',t:'tight — ~'+workH.toFixed(1)+'h work in '+winH.toFixed(1)+'h · little room once driving is added'};
+  return {c:'ok',t:'likely fits — ~'+workH.toFixed(1)+'h work, ~'+sp.toFixed(1)+'h spare before driving'};
 }
 function renderTimes(){ if(!STATE||!STATE.shifts) return; STATE.times=STATE.times||{};
   var cards=document.querySelectorAll('#cards .card'); if(!cards.length) return;
@@ -1017,7 +1023,8 @@ function renderTimes(){ if(!STATE||!STATE.shifts) return; STATE.times=STATE.time
   STATE.shifts.forEach(function(s,si){ var card=cards[si]; if(!card||card.querySelector('.timebar')) return; var who=s.who; if(!who) return;
     var win=resolveWin(who); var winH=Math.max(0,(win.finish-win.start)/60); var workH=(wl[who]&&wl[who].hours)||0; var fit=fitOf(winH,workH);
     var srcTag = win.src==='wes' ? '<span class="tsrc wes">set by Wes</span>'
-      : win.src==='mow' ? '<span class="tsrc mow" title="From Blake&#39;s mowing commitment (Deputy)">'+esc(win.note||'around mowing')+' · from Deputy</span>'
+      : win.src==='deputy' ? '<span class="tsrc dep" title="Rostered start/finish from Deputy">rostered · Deputy'+(win.conf===false?' (unconfirmed)':'')+'</span>'
+      : win.src==='mow' ? '<span class="tsrc mow" title="Fitted around Blake&#39;s mowing commitment (Deputy)">'+esc(win.note||'around mowing')+' · from Deputy</span>'
       : '<span class="tsrc def" title="A standard shift as a starting point — not pulled from Deputy">default shift · not confirmed</span>';
     var html='<div class="timebar">'+
       '<span class="tlab">⏱</span>'+
@@ -1063,6 +1070,8 @@ function moveRunBetween(fromSi,toSi,id,beforeId){ var src=STATE.shifts[fromSi], 
   if(typeof confirmRunOwner==='function') confirmRunOwner(id);
   DIRTY=true; render();
 }
+// Load Deputy bins times for the week when a day opens, then re-render so real times show.
+var _origLoadDay=loadDay; loadDay=async function(){ var rv=await _origLoadDay.apply(this,arguments); try{ await ensureBinsTimes(DATE); render(); }catch(e){} return rv; };
 var _origRender=render; render=function(){ _origRender(); try{ renderWorkload(); }catch(e){} try{ renderTimes(); }catch(e){} try{ wireDrag(); }catch(e){} };
 
 boot();
