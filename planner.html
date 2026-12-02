@@ -268,7 +268,7 @@ const SEATS=v=>MAX_PER_VEH;
 const parseHM=s=>{const m=/(\d{1,2}):(\d{2})/.exec(s||'');return m?(+m[1])*60+(+m[2]):null;};
 const CFGSTART=()=>parseHM((DATA.config&&DATA.config.startTime)||'07:00')||420;
 function fmtClock(mins){let h=Math.floor(mins/60),m=Math.round(mins%60);if(m===60){h++;m=0;}const ap=(h%24)>=12?'pm':'am';let hh=(h%24)%12;if(hh===0)hh=12;return hh+':'+String(m).padStart(2,'0')+ap;}
-function fmtDur(min){min=Math.round(min);if(min<60)return min+' min';const h=Math.floor(min/60),m=min%60;return h+'h'+(m?' '+m+'m':'');}function vstatHTML(a,withVeh){var fin=a.finishMin!=null?fmtClock(a.finishMin):'-';var drv=a.driveComplete?r1(a.driveH)+'h':(a.driveMin?'~'+fmtDur(a.driveMin):'-');var spanH=(a.spanH!=null)?a.spanH:((a.finishMin!=null&&a.startMin!=null)?(a.finishMin-a.startMin)/60:null);var span=spanH!=null?r1(spanH)+'h':'-';var onsite=r1((a.onSiteClockH!=null?a.onSiteClockH:(a.onSiteClockMin||0)/60))+'h';var wait=r1((a.waitMin||0)/60)+'h';var brk=r1((a.breakMin||0)/60)+'h';var labour=r1(a.teamLabourH!=null?a.teamLabourH:(a.onSiteH||0))+'h';var over=!!a.overAllow;var dayCell='<span><span class=k>Working day</span><b'+(over?' style="color:#b23b3b"':'')+'>'+span+'</b></span>';return '<div class=vstat>'+(withVeh?'<span><span class=k>Vehicle</span><b>'+(a.v===BB?'Big Bertha':a.v)+'</b></span>':'')+dayCell+'<span><span class=k>On-site</span><b>'+onsite+'</b></span>'+'<span><span class=k>Driving</span><b>'+drv+'</b></span>'+'<span><span class=k>Waiting</span><b>'+wait+'</b></span>'+'<span><span class=k>Break</span><b>'+brk+'</b></span>'+'<span><span class=k>Finish</span><b>'+fin+'</b></span>'+'<span><span class=k>Team labour</span><b>'+labour+'</b></span>'+'</div>';}
+function fmtDur(min){min=Math.round(min);if(min<60)return min+' min';const h=Math.floor(min/60),m=min%60;return h+'h'+(m?' '+m+'m':'');}function vstatHTML(a,withVeh){var fin=a.finishMin!=null?fmtClock(a.finishMin):'-';var drv=a.driveComplete?r1(a.driveH)+'h':(a.driveMin?'~'+fmtDur(a.driveMin):'-');var onsite=r1((a.onSiteClockH!=null?a.onSiteClockH:(a.onSiteClockMin||0)/60))+'h';var wl=(a.workloadH!=null)?a.workloadH:((a.onSiteClockH||0)+(a.driveH||0));var work=r1(wl)+'h';var over=!!a.overAllow;var wlCell='<span><span class=k>Total workload</span><b'+(over?' style="color:#b23b3b"':'')+'>'+work+'</b></span>';return '<div class=vstat>'+(withVeh?'<span><span class=k>Vehicle</span><b>'+(a.v===BB?'Big Bertha':a.v)+'</b></span>':'')+wlCell+'<span><span class=k>On-site</span><b>'+onsite+'</b></span>'+'<span><span class=k>Driving</span><b>'+drv+'</b></span>'+'<span><span class=k>Finish</span><b>'+fin+'</b></span>'+(over?'<span><span class=k>Over '+MAXH()+'h</span><b style="color:#b23b3b">+'+r1(wl-MAXH())+'h</b></span>':'')+'</div>';}
 const REGIONS=['Manly Council','Warringah/Pittwater','North Shore'];
 
 function jobsOn(d){return DATA.jobs.filter(j=>j.date===d);}
@@ -785,7 +785,7 @@ function simulate(d,v,sc,ordered){
   const crewStart=crew.length?Math.min.apply(null,crew.map(c=>c.start)):CFGSTART();
   const crewEnd=crew.length?Math.max.apply(null,crew.map(c=>c.end)):crewStart+MAXH()*60;
   res.startMin=crewStart; res.win={startMin:crewStart,endMin:crewEnd,netH:Math.max(1,(crewEnd-crewStart)/60-BREAK())};
-  const bk=BREAKM();
+  const bk=0;   // no automatic breaks — workload excludes breaks (per request)
   let clock=crewStart,prev=0,drive=0,onSiteClock=0,onSitePerson=0,breakDone=false; let apptWait=0,crewWait=0,breakMin=0;
   const breakTarget=crewStart+(crewEnd-crewStart)/2; let legMissing=false;
   routable.forEach((j,i)=>{
@@ -816,7 +816,7 @@ function simulate(d,v,sc,ordered){
   res.finishMin=clock; res.driveMin=drive;
   res.driveComplete=!legMissing&&!unroutable.length;
   res.driveH=res.driveComplete?drive/60:null;
-  res.onSiteClockH=onSiteClock/60; res.onSiteH=onSitePerson/60; res.k=crew.length; res.spanMin=(res.finishMin!=null)?Math.max(0,res.finishMin-crewStart):0; res.apptWaitMin=Math.round(apptWait); res.crewWaitMin=Math.round(crewWait); res.waitMin=Math.round(apptWait+crewWait); res.breakMin=Math.round(breakMin); res.onSiteClockMin=Math.round(onSiteClock); res.teamLabourH=onSitePerson/60; res.spanH=res.spanMin/60;
+  res.onSiteClockH=onSiteClock/60; res.onSiteH=onSitePerson/60; res.k=crew.length; res.spanMin=(res.finishMin!=null)?Math.max(0,res.finishMin-crewStart):0; res.apptWaitMin=Math.round(apptWait); res.crewWaitMin=Math.round(crewWait); res.waitMin=Math.round(apptWait+crewWait); res.breakMin=Math.round(breakMin); res.onSiteClockMin=Math.round(onSiteClock); res.teamLabourH=onSitePerson/60; res.spanH=res.spanMin/60; res.workloadMin=Math.round(onSiteClock+drive); res.workloadH=(onSiteClock+drive)/60;
   res.ot=Math.max(0,Math.round(res.finishMin-crewEnd));
   res.buffer=Math.max(0,Math.round(crewEnd-res.finishMin));
   // Per-employee hours: each person's OWN working span, so a part-day helper only counts their window,
@@ -824,7 +824,7 @@ function simulate(d,v,sc,ordered){
   // Our crews comfortably work up to 10h; over that we flag (gently, amber) for review — never block.
   // Actual hours worked = start → the truck finish, but never past a hard "Must finish by" (c.end is that
   // cap, or a generous bound otherwise). Works for full-day, flexible part-day, and must-finish-by alike.
-  res.empHours=crew.map(c=>{ const leaves=(c.part||c.custom||c.mustBy!=null)?Math.min(c.end,Math.max(c.start,res.finishMin)):Math.max(c.start,res.finishMin); return {emp:c.emp,h:Math.max(0,(leaves-c.start)/60),availEnd:c.availEnd}; });
+  res.empHours=crew.map(c=>{ const full=!(c.part||c.custom||c.mustBy!=null); const presentH=Math.max(0,(Math.min(c.end,Math.max(c.start,res.finishMin))-c.start)/60); const h=full?res.workloadH:Math.min(res.workloadH,presentH); return {emp:c.emp,h:Math.max(0,h),availEnd:c.availEnd}; });
   res.maxEmpHours=res.empHours.length?Math.max.apply(null,res.empHours.map(e=>e.h)):0;
   res.overAllow=res.maxEmpHours>MAXH()+1e-6;
   res.overMin=Math.max(0,(res.maxEmpHours-MAXH())*60); res.minAvailEnd=crew.length?Math.min.apply(null,crew.map(c=>c.availEnd!=null?c.availEnd:c.end)):null; res.afterAvail=[]; if(res.minAvailEnd!=null){ res.stops.forEach(s=>{ if(!s.unroutable&&s.serviceStart!=null&&s.serviceStart>res.minAvailEnd+1) res.afterAvail.push(s.job); }); }
@@ -867,7 +867,8 @@ function simulate(d,v,sc,ordered){
   else if(!res.driveComplete){ if(st==='g')st='a'; reasons.push('A road leg is missing, so the finish time is only a rough guess.'); }
   // Over the 10-hour planning allowance (per person) → a gentle amber review note, not a block and not
   // an "overloaded" verdict. An 8–10h day is a normal full day and gets no warning here.
-  if(res.overAllow){ if(st==='g')st='a'; reasons.push('Over our usual '+MAXH()+'-hour planning allowance ('+r1(res.maxEmpHours)+'h) — review workload.'); }
+  if(res.overAllow){ if(st==='g')st='a'; reasons.push('Workload is over the '+MAXH()+'-hour day ('+r1(res.maxEmpHours)+'h on-site + driving) — review.'); }
+  if(!res.overAllow && res.apptWaitMin>5 && res.minAvailEnd!=null && res.finishMin!=null && res.finishMin>res.minAvailEnd+30){ if(st==='g')st='a'; const _cn=crew.map(c=>c.emp).join(' & ')||'the crew'; reasons.push('Late finish: the workload is within the '+MAXH()+'-hour day, but a fixed-time appointment keeps '+_cn+' out until '+fmtClock(res.finishMin)+' — confirm that is OK.'); }
   if(res.pastPlanned&&res.pastPlanned.length){ if(st==='g')st='a'; res.pastPlanned.forEach(p=>reasons.push(esc(p.emp)+' is scheduled past their planned '+fmtClock(p.plannedEnd)+' part-day finish (to '+fmtClock(res.finishMin)+') — confirm they can stay, or set a “Must finish by” time.')); }
   if(res.missingEst>0&&st!=='r'){ if(st==='g')st='a'; reasons.push(res.missingEst+' job(s) have no time estimate, so the workload is understated — tap “set planning time” to add a temporary estimate.'); }
   if(res.flags.needTime.length){ if(st==='g')st='a'; reasons.push(res.flags.needTime.length+' job(s) are marked “set time” but have no recorded time — confirm the time with the customer (routing is otherwise free).'); }
