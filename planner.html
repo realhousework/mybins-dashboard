@@ -760,7 +760,7 @@ function serviceJob(crew,startClock,est){
     const present=capAt(clock), k=present.length;
     if(k===0){
       const nexts=crew.map(c=>c.start).filter(s=>s>clock+1e-6).sort((a,b)=>a-b);
-      if(!nexts.length) return {end:clock,waited,impossible:true,hadStaff,specCovered:false,driverCovered:false,capStart:startPresent.length};
+      if(!nexts.length) return {end:clock,waited,impossible:true,hadStaff,specCovered:false,driverCovered:false,capStart:startPresent.length,remaining:remaining};
       waited+=nexts[0]-clock; clock=nexts[0]; continue;
     }
     hadStaff=true;
@@ -770,7 +770,7 @@ function serviceJob(crew,startClock,est){
     const dt=Math.min(nb-clock, remaining/k);
     remaining-=dt*k; clock+=dt;
   }
-  return {end:clock,waited,impossible:remaining>1e-6,hadStaff,specCovered:!specGap,driverCovered:!driverGap,capStart:startPresent.length};
+  return {end:clock,waited,impossible:remaining>1e-6,hadStaff,specCovered:!specGap,driverCovered:!driverGap,capStart:startPresent.length,remaining:remaining};
 }
 function simulate(d,v,sc,ordered){
   const crew=crewIntervals(d,v,sc);
@@ -801,7 +801,7 @@ function simulate(d,v,sc,ordered){
     }
     const serviceStart=clock; const est=effEst(sc,j,v);  // shared jobs: only THIS vehicle's share of the work
     const svc=serviceJob(crew,serviceStart,est); const depart=svc.end;
-    onSiteClock+=Math.max(0,(depart-serviceStart)-svc.waited); onSitePerson+=est; crewWait+=svc.waited||0;
+    onSiteClock+=Math.max(0,(depart-serviceStart)-svc.waited); const _kSt=crew.filter(c=>c.start<=serviceStart+1e-6&&serviceStart<c.end-1e-6).length||1; onSiteClock+=Math.max(0,svc.remaining||0)/_kSt; onSitePerson+=est; crewWait+=svc.waited||0;
     const needSpec=j.skill==='Specialist'||j.skill==='Mixed';
     if(needSpec&&!svc.specCovered)res.flags.specShort.push(j);
     if(svc.hadStaff&&!svc.driverCovered)res.flags.driverGap.push(j);
