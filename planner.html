@@ -268,7 +268,7 @@ const SEATS=v=>MAX_PER_VEH;
 const parseHM=s=>{const m=/(\d{1,2}):(\d{2})/.exec(s||'');return m?(+m[1])*60+(+m[2]):null;};
 const CFGSTART=()=>parseHM((DATA.config&&DATA.config.startTime)||'07:00')||420;
 function fmtClock(mins){let h=Math.floor(mins/60),m=Math.round(mins%60);if(m===60){h++;m=0;}const ap=(h%24)>=12?'pm':'am';let hh=(h%24)%12;if(hh===0)hh=12;return hh+':'+String(m).padStart(2,'0')+ap;}
-function fmtDur(min){min=Math.round(min);if(min<60)return min+' min';const h=Math.floor(min/60),m=min%60;return h+'h'+(m?' '+m+'m':'');}
+function fmtDur(min){min=Math.round(min);if(min<60)return min+' min';const h=Math.floor(min/60),m=min%60;return h+'h'+(m?' '+m+'m':'');}function vstatHTML(a,withVeh){var fin=a.finishMin!=null?fmtClock(a.finishMin):'-';var drv=a.driveComplete?r1(a.driveH)+'h':(a.driveMin?'~'+fmtDur(a.driveMin):'-');var spanH=(a.spanH!=null)?a.spanH:((a.finishMin!=null&&a.startMin!=null)?(a.finishMin-a.startMin)/60:null);var span=spanH!=null?r1(spanH)+'h':'-';var onsite=r1((a.onSiteClockH!=null?a.onSiteClockH:(a.onSiteClockMin||0)/60))+'h';var wait=r1((a.waitMin||0)/60)+'h';var brk=r1((a.breakMin||0)/60)+'h';var labour=r1(a.teamLabourH!=null?a.teamLabourH:(a.onSiteH||0))+'h';var over=!!a.overAllow;var dayCell='<span><span class=k>Working day</span><b'+(over?' style="color:#b23b3b"':'')+'>'+span+'</b></span>';return '<div class=vstat>'+(withVeh?'<span><span class=k>Vehicle</span><b>'+(a.v===BB?'Big Bertha':a.v)+'</b></span>':'')+dayCell+'<span><span class=k>On-site</span><b>'+onsite+'</b></span>'+'<span><span class=k>Driving</span><b>'+drv+'</b></span>'+'<span><span class=k>Waiting</span><b>'+wait+'</b></span>'+'<span><span class=k>Break</span><b>'+brk+'</b></span>'+'<span><span class=k>Finish</span><b>'+fin+'</b></span>'+'<span><span class=k>Team labour</span><b>'+labour+'</b></span>'+'</div>';}
 const REGIONS=['Manly Council','Warringah/Pittwater','North Shore'];
 
 function jobsOn(d){return DATA.jobs.filter(j=>j.date===d);}
@@ -735,8 +735,8 @@ function crewIntervals(d,v,sc){
     // allocation. The ONLY hard availability cap is an explicit per-person "Must finish by" time (h.mustBy).
     // Genuine red problems — appointment conflicts, double-bookings, specialist/driver gaps — are unaffected.
     const mustBy = (h.mustBy!=null && h.mustBy!=='') ? parseHM(h.mustBy) : null;
-    const schedEnd = (mustBy!=null) ? mustBy : (st + 14*60);   // hard cap only if "Must finish by" is set
-    out.push({emp:h.emp,start:st,end:schedEnd,plannedEnd:en,mustBy,part:!!h.part,spec:isSpec(h.emp),driver:isDriver(h.emp),cross:isCrossOU(d,h.emp),custom,outside}); });
+    const availEnd=(mustBy!=null)?mustBy:((h.part||custom)?en:(st+MAXH()*60)); const schedEnd=(mustBy!=null||h.part||custom)?availEnd:(st+14*60);   // hard cap only if "Must finish by" is set
+    out.push({emp:h.emp,start:st,end:schedEnd,availEnd,plannedEnd:en,mustBy,part:!!h.part,spec:isSpec(h.emp),driver:isDriver(h.emp),cross:isCrossOU(d,h.emp),custom,outside}); });
   return out.filter(x=>x.end>x.start).sort((a,b)=>a.start-b.start);
 }
 function maxConcurrent(crew){const pts=[];crew.forEach(c=>{pts.push([c.start,1]);pts.push([c.end,-1]);});pts.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);let cur=0,mx=0;pts.forEach(p=>{cur+=p[1];if(cur>mx)mx=cur;});return mx;}
@@ -786,22 +786,22 @@ function simulate(d,v,sc,ordered){
   const crewEnd=crew.length?Math.max.apply(null,crew.map(c=>c.end)):crewStart+MAXH()*60;
   res.startMin=crewStart; res.win={startMin:crewStart,endMin:crewEnd,netH:Math.max(1,(crewEnd-crewStart)/60-BREAK())};
   const bk=BREAKM();
-  let clock=crewStart,prev=0,drive=0,onSiteClock=0,onSitePerson=0,breakDone=false;
+  let clock=crewStart,prev=0,drive=0,onSiteClock=0,onSitePerson=0,breakDone=false; let apptWait=0,crewWait=0,breakMin=0;
   const breakTarget=crewStart+(crewEnd-crewStart)/2; let legMissing=false;
   routable.forEach((j,i)=>{
     const idx=jobIdx(d,j.id); const lm=legMin(d,prev,idx);
     if(lm==null){legMissing=true;} else {clock+=lm;drive+=lm;}
-    if(!breakDone&&bk&&clock>=breakTarget){res.breakAt=clock;clock+=bk;breakDone=true;}
+    if(!breakDone&&bk&&clock>=breakTarget){res.breakAt=clock;clock+=bk;breakDone=true;breakMin+=bk;}
     let arrive=clock; const ap=normAppt(j.appt); let viol=null;
     if(ap&&ap.type==='confirm'){ res.flags.needTime.push(j); }        // flag only — no invented constraint
     else if(ap&&ap.start!=null){
-      if(ap.type==='hard'){ if(arrive<ap.start){clock=ap.start;} else if(arrive>ap.start+1){viol={job:j,by:arrive-ap.start,appt:ap};} }
-      else if(ap.type==='window'){ const we=ap.end!=null?ap.end:ap.start; if(arrive<ap.start){clock=ap.start;} else if(arrive>we+1){viol={job:j,by:arrive-we,appt:ap};} }
+      if(ap.type==='hard'){ if(arrive<ap.start){apptWait+=(ap.start-arrive);clock=ap.start;} else if(arrive>ap.start+1){viol={job:j,by:arrive-ap.start,appt:ap};} }
+      else if(ap.type==='window'){ const we=ap.end!=null?ap.end:ap.start; if(arrive<ap.start){apptWait+=(ap.start-arrive);clock=ap.start;} else if(arrive>we+1){viol={job:j,by:arrive-we,appt:ap};} }
       else if(ap.type==='soft'){ const we=ap.end!=null?ap.end:ap.start; if(arrive<ap.start-1||arrive>we+1){ res.softMiss++; res.flags.softMiss.push(j); } } // gentle nudge, never waits
     }
     const serviceStart=clock; const est=effEst(sc,j,v);  // shared jobs: only THIS vehicle's share of the work
     const svc=serviceJob(crew,serviceStart,est); const depart=svc.end;
-    onSiteClock+=Math.max(0,(depart-serviceStart)-svc.waited); onSitePerson+=est;
+    onSiteClock+=Math.max(0,(depart-serviceStart)-svc.waited); onSitePerson+=est; crewWait+=svc.waited||0;
     const needSpec=j.skill==='Specialist'||j.skill==='Mixed';
     if(needSpec&&!svc.specCovered)res.flags.specShort.push(j);
     if(svc.hadStaff&&!svc.driverCovered)res.flags.driverGap.push(j);
@@ -816,7 +816,7 @@ function simulate(d,v,sc,ordered){
   res.finishMin=clock; res.driveMin=drive;
   res.driveComplete=!legMissing&&!unroutable.length;
   res.driveH=res.driveComplete?drive/60:null;
-  res.onSiteClockH=onSiteClock/60; res.onSiteH=onSitePerson/60; res.k=crew.length;
+  res.onSiteClockH=onSiteClock/60; res.onSiteH=onSitePerson/60; res.k=crew.length; res.spanMin=(res.finishMin!=null)?Math.max(0,res.finishMin-crewStart):0; res.apptWaitMin=Math.round(apptWait); res.crewWaitMin=Math.round(crewWait); res.waitMin=Math.round(apptWait+crewWait); res.breakMin=Math.round(breakMin); res.onSiteClockMin=Math.round(onSiteClock); res.teamLabourH=onSitePerson/60; res.spanH=res.spanMin/60;
   res.ot=Math.max(0,Math.round(res.finishMin-crewEnd));
   res.buffer=Math.max(0,Math.round(crewEnd-res.finishMin));
   // Per-employee hours: each person's OWN working span, so a part-day helper only counts their window,
@@ -824,10 +824,10 @@ function simulate(d,v,sc,ordered){
   // Our crews comfortably work up to 10h; over that we flag (gently, amber) for review — never block.
   // Actual hours worked = start → the truck finish, but never past a hard "Must finish by" (c.end is that
   // cap, or a generous bound otherwise). Works for full-day, flexible part-day, and must-finish-by alike.
-  res.empHours=crew.map(c=>{ const worked=Math.min(c.end, Math.max(c.start,res.finishMin)); return {emp:c.emp,h:Math.max(0,(worked-c.start)/60)}; });
+  res.empHours=crew.map(c=>{ const leaves=(c.part||c.custom||c.mustBy!=null)?Math.min(c.end,Math.max(c.start,res.finishMin)):Math.max(c.start,res.finishMin); return {emp:c.emp,h:Math.max(0,(leaves-c.start)/60),availEnd:c.availEnd}; });
   res.maxEmpHours=res.empHours.length?Math.max.apply(null,res.empHours.map(e=>e.h)):0;
   res.overAllow=res.maxEmpHours>MAXH()+1e-6;
-  res.overMin=Math.max(0,(res.maxEmpHours-MAXH())*60);
+  res.overMin=Math.max(0,(res.maxEmpHours-MAXH())*60); res.minAvailEnd=crew.length?Math.min.apply(null,crew.map(c=>c.availEnd!=null?c.availEnd:c.end)):null; res.afterAvail=[]; if(res.minAvailEnd!=null){ res.stops.forEach(s=>{ if(!s.unroutable&&s.serviceStart!=null&&s.serviceStart>res.minAvailEnd+1) res.afterAvail.push(s.job); }); }
   // Part-day people scheduled to work past their PLANNED finish (and with no hard "Must finish by") — an amber
   // "confirm they can stay" note, never a block.
   res.pastPlanned=crew.filter(c=>c.part&&c.plannedEnd!=null&&c.mustBy==null&&res.finishMin>c.plannedEnd+1).map(c=>({emp:c.emp,plannedEnd:c.plannedEnd}));
@@ -851,10 +851,10 @@ function simulate(d,v,sc,ordered){
   if(res.flags.overSeat){st='r';reasons.push('Too many people on '+v+' — '+conc+' at once but only '+seats+' seats.');}
   if(res.flags.impossible.length){ st='r'; const crewNm=crew.map(c=>c.emp).join(' & ')||'nobody';
     const hardCap=crew.some(c=>c.mustBy!=null);   // the window is bounded by an explicit "Must finish by"
-    const capLabel=hardCap ? 'the crew must finish by '+fmtClock(crewEnd) : crewNm+' can work until '+fmtClock(crewEnd);
+    const capMin=(res.minAvailEnd!=null)?res.minAvailEnd:crewEnd; const capLabel=hardCap ? 'the crew must finish by '+fmtClock(capMin) : crewNm+' is available until '+fmtClock(capMin);
     res.flags.impossible.forEach(j=>{ const stp=res.stops.find(s=>s.job===j); const at=stp?stp.serviceStart:null; const ap=normAppt(j.appt); const where=esc(String(j.address||'this job').split(',')[0]);
       let why;
-      if(ap&&ap.type==='hard'&&ap.start!=null&&ap.start>crewEnd+1) why='its '+apptLabel(ap)+' appointment is after '+capLabel;
+      if(ap&&ap.type==='hard'&&ap.start!=null&&ap.start>capMin+1) why='its '+apptLabel(ap)+' appointment is after '+capLabel;
       else if(!crew.length) why='no one is on '+v;
       else why='the run only reaches it '+(at!=null?'~'+fmtClock(at):'late')+', but '+capLabel;
       reasons.push('Can’t fit <b>'+where+'</b> on '+v+' — '+why+'.'); }); }
@@ -1308,7 +1308,7 @@ function renderVehicles(date,day){
     const vname=a.v===BB?'🚛 Big Bertha <span class=small style="font-weight:400;opacity:.7">tip truck</span>':a.v;
     h+='<div class="veh '+vClass+'" data-veh="'+esc(a.v)+'" ondragover="event.preventDefault();this.classList.add(\'dragover\')" ondragleave="this.classList.remove(\'dragover\')">'+
       '<h3><span class="light '+a.status+'"></span>'+vname+'</h3>'+crew+
-      '<div class=vstat><span><span class=k>Finish</span><b>'+fin+'</b></span><span><span class=k>Driving</span><b>'+drv+'</b></span><span><span class=k>On-site</span><b>'+work+'</b></span></div>';
+      vstatHTML(a,false);
     // Big Bertha: an authorised driver must be chosen from the crew. Non-authorised people can be on
     // the crew as helpers but are never offered as the driver.
     if(a.v===BB){ const auth=bbAuthCrew(scenario), cur=bbDriverOf(scenario);
@@ -1391,7 +1391,7 @@ function renderEmployees(date,day){
       const fin=a.finishMin!=null?fmtClock(a.finishMin):'—';
       const drvH=a.driveComplete?r1(a.driveH)+'h':(a.driveMin?'~'+fmtDur(a.driveMin):'—');
       const work=r1(a.onSiteH||0)+'h';
-      h+='<div class=vstat><span><span class=k>Vehicle</span><b>'+(v===BB?'🚛 Big Bertha':v)+'</b></span><span><span class=k>Finish</span><b>'+fin+'</b></span><span><span class=k>Driving</span><b>'+drvH+'</b></span><span><span class=k>On-site</span><b>'+work+'</b></span></div>';
+      h+=vstatHTML(a,true);var _ig=(v===BB?'🚛 Big Bertha':v)+'</b></span><span><span class=k>Finish</span><b>'+fin+'</b></span><span><span class=k>Driving</span><b>'+drvH+'</b></span><span><span class=k>On-site</span><b>'+work+'</b></span></div>';
       if(v===BB){ const auth=bbAuthCrew(scenario), cur=bbDriverOf(scenario);
         h+='<div style="font-size:13.5px;margin:0 0 9px">🚚 <b>Driver:</b> ';
         if(auth.length) h+='<select data-bbdriver style="padding:5px 9px;border:1px solid #cfe0d6;border-radius:8px;font:inherit;font-size:13.5px"><option value="">— choose —</option>'+auth.map(n=>'<option'+(n===cur?' selected':'')+'>'+esc(n)+'</option>').join('')+'</select>';
