@@ -95,6 +95,9 @@ h1{font-size:20px;margin:0}.logo b{color:#2e8b57}
 .jaddr{font-weight:700;font-size:14px}.jsvc{font-size:12px;color:#5b6b60}
 .sk{display:inline-block;font-size:10px;font-weight:800;padding:1px 6px;border-radius:999px;margin-left:5px}
 .sk.Specialist{background:#efe3fb;color:#6b2fb3}.sk.Mixed{background:#e3eefb;color:#2f6fb3}.sk.Basic{background:#e7f4ec;color:#1a7a43}.sk.Unknown{background:#eef2ef;color:#8a988f}
+.cap{display:inline-block;font-size:11px;font-weight:800;border-radius:999px;padding:2px 8px;margin-left:6px;vertical-align:middle}
+.cap.c1{background:#f6e0e0;color:#b23b3b}.cap.c2{background:#efe3fb;color:#6b2fb3}.cap.cA{background:#e7f4ec;color:#1a7a43}.cap.cX{background:#fbeecb;color:#8a6d1a}
+.jtime{font-variant-numeric:tabular-nums;font-weight:800;color:#17201a}.jdrv{color:#7a8a80;font-weight:600}
 .appt{font-size:10px;font-weight:800;color:#b4452b;background:#fde8e4;border-radius:999px;padding:1px 6px;margin-left:5px}
 .estdot{font-size:10px;font-weight:800;color:#8a6d1a;background:#fff4d6;border-radius:999px;padding:1px 6px;margin-left:5px}
 .nomap{font-size:10px;font-weight:800;color:#b4452b;background:#fde8e4;border-radius:999px;padding:1px 6px;margin-left:5px}
@@ -400,7 +403,7 @@ function seedStaff(){
   const out=DEFAULT_STAFF.map(s=>Object.assign({},s));
   // fold in any extra names the feed happens to know about (attributes only — never a Deputy roster)
   const known=(MOWING&&MOWING.staff)||{};
-  Object.keys(known).forEach(n=>{ if(!out.some(s=>s.name===n)) out.push({name:n,specialist:!!known[n].specialist,driver:known[n].driver!==false,active:true,start:'07:00',end:'15:30'}); });
+  Object.keys(known).forEach(n=>{ if(!out.some(s=>s.name===n)) out.push({name:n,specialist:!!known[n].specialist,lead:!!(known[n].lead||known[n].leader),driver:known[n].driver!==false,active:true,start:'07:00',end:'15:30'}); });
   return out;
 }
 /* ============ DEPUTY EMPLOYEE DIRECTORY (snapshot — read-only) ============
@@ -446,6 +449,14 @@ function staffRec(name){ return STAFF.find(s=>s.name===name)||null; }
 function staffNames(){ return STAFF.filter(s=>s.active!==false).map(s=>s.name); }
 function isSpec(e){ const s=staffRec(e); return s?!!s.specialist:!!(MOWING.staff&&MOWING.staff[e]&&MOWING.staff[e].specialist); }
 function isDriver(e){ const s=staffRec(e); return s?s.driver!==false:!(MOWING.staff&&MOWING.staff[e]&&MOWING.staff[e].driver===false); }
+function isLead(e){ const s=staffRec(e); if(s&&typeof s.lead==='boolean') return s.lead; const k=MOWING.staff&&MOWING.staff[e]; return !!(k&&(k.lead||k.leader)); }
+function jobCap(j){ if(!j) return 'ANYONE'; const c=j.cap; if(c==='SPEC1'||c==='SPEC2'||c==='ANYONE') return c; if(j.capRaw) return 'UNREC'; if(c===null) return null; if(/Specialist|Mixed/.test(j.skill||'')) return 'SPEC2'; if(j.skill==='Basic') return 'ANYONE'; return null; }
+function capOK(emp,cap){ return cap==='SPEC1'?isLead(emp):cap==='SPEC2'?isSpec(emp):true; }
+function capWho(cap){ return cap==='SPEC1'?'SPECIALIST 1 — Blake only':cap==='SPEC2'?'SPECIALIST 2 — Blake or Julen':cap==='ANYONE'?'ANYONE — Blake, Julen, Ben, Ryan or Hugh (prefer Ben/Ryan/Hugh)':cap==='UNREC'?'Unrecognised Zenkit tag — review':'No Zenkit tag — review (not auto-assigned)'; }
+function capShort(cap){ return cap==='SPEC1'?'SPEC 1':cap==='SPEC2'?'SPEC 2':cap==='ANYONE'?'ANYONE':'⚠ TAG?'; }
+function capCls(cap){ return cap==='SPEC1'?'c1':cap==='SPEC2'?'c2':cap==='ANYONE'?'cA':'cX'; }
+function capChip(j){ const c=jobCap(j); return '<span class="cap '+capCls(c)+'" title="'+esc(capWho(c))+'">'+capShort(c)+'</span>'; }
+function vehCanCap(d,v,sc,cap){ const crew=((sc.helpers&&sc.helpers[v])||[]).map(h=>h.emp); if(cap==='SPEC1')return crew.some(isLead); if(cap==='SPEC2')return crew.some(isSpec); return crew.length>0; }
 async function loadStaff(){ if(DEMO){STAFF=seedStaff();reconcileStaffIds();return;} try{ const r=await Store.get(STAFF_KEY); if(r&&r.plan&&Array.isArray(r.plan.staff)&&r.plan.staff.length){STAFF=r.plan.staff;} else {STAFF=seedStaff();} STAFF_VER=(r&&r.version)||0; }catch(e){STAFF=seedStaff();} reconcileStaffIds(); }
 async function saveStaff(){ REQ_CACHE={}; try{ let r=await Store.put(STAFF_KEY,{staff:STAFF},STAFF_VER); if(r&&r.ok===false&&r.error==='conflict'){await loadStaff();r=await Store.put(STAFF_KEY,{staff:STAFF},STAFF_VER);} if(r&&r.version)STAFF_VER=r.version; }catch(e){} }
 
@@ -736,7 +747,7 @@ function crewIntervals(d,v,sc){
     // Genuine red problems — appointment conflicts, double-bookings, specialist/driver gaps — are unaffected.
     const mustBy = (h.mustBy!=null && h.mustBy!=='') ? parseHM(h.mustBy) : null;
     const availEnd=(mustBy!=null)?mustBy:((h.part||custom)?en:(st+MAXH()*60)); const schedEnd=(mustBy!=null||h.part||custom)?availEnd:(st+14*60);   // hard cap only if "Must finish by" is set
-    out.push({emp:h.emp,start:st,end:schedEnd,availEnd,plannedEnd:en,mustBy,part:!!h.part,spec:isSpec(h.emp),driver:isDriver(h.emp),cross:isCrossOU(d,h.emp),custom,outside}); });
+    out.push({emp:h.emp,start:st,end:schedEnd,availEnd,plannedEnd:en,mustBy,part:!!h.part,spec:isSpec(h.emp),lead:isLead(h.emp),driver:isDriver(h.emp),cross:isCrossOU(d,h.emp),custom,outside}); });
   return out.filter(x=>x.end>x.start).sort((a,b)=>a.start-b.start);
 }
 function maxConcurrent(crew){const pts=[];crew.forEach(c=>{pts.push([c.start,1]);pts.push([c.end,-1]);});pts.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);let cur=0,mx=0;pts.forEach(p=>{cur+=p[1];if(cur>mx)mx=cur;});return mx;}
@@ -755,27 +766,28 @@ function effectiveOrder(d,v,sc){
 function serviceJob(crew,startClock,est){
   const capAt=t=>crew.filter(c=>c.start<=t+1e-6&&t<c.end-1e-6);
   const startPresent=capAt(startClock);
-  let remaining=est||0, clock=startClock, waited=0, hadStaff=false, specGap=false, driverGap=false, guard=0;
+  let remaining=est||0, clock=startClock, waited=0, hadStaff=false, specGap=false, leadGap=false, driverGap=false, guard=0;
   while(remaining>1e-6&&guard++<2000){
     const present=capAt(clock), k=present.length;
     if(k===0){
       const nexts=crew.map(c=>c.start).filter(s=>s>clock+1e-6).sort((a,b)=>a-b);
-      if(!nexts.length) return {end:clock,waited,impossible:true,hadStaff,specCovered:false,driverCovered:false,capStart:startPresent.length,remaining:remaining};
+      if(!nexts.length) return {end:clock,waited,impossible:true,hadStaff,specCovered:false,leadCovered:false,driverCovered:false,capStart:startPresent.length,remaining:remaining};
       waited+=nexts[0]-clock; clock=nexts[0]; continue;
     }
     hadStaff=true;
     if(!present.some(c=>c.spec)) specGap=true;
+    if(!present.some(c=>c.lead)) leadGap=true;
     if(!present.some(c=>c.driver)) driverGap=true;
     let nb=Infinity; crew.forEach(c=>{ if(c.end>clock+1e-6)nb=Math.min(nb,c.end); if(c.start>clock+1e-6)nb=Math.min(nb,c.start); });
     const dt=Math.min(nb-clock, remaining/k);
     remaining-=dt*k; clock+=dt;
   }
-  return {end:clock,waited,impossible:remaining>1e-6,hadStaff,specCovered:!specGap,driverCovered:!driverGap,capStart:startPresent.length,remaining:remaining};
+  return {end:clock,waited,impossible:remaining>1e-6,hadStaff,specCovered:!specGap,leadCovered:!leadGap,driverCovered:!driverGap,capStart:startPresent.length,remaining:remaining};
 }
 function simulate(d,v,sc,ordered){
   const crew=crewIntervals(d,v,sc);
   const res={v,crew,crewNames:crew.map(c=>c.emp),stops:[],order:ordered.slice(),
-    flags:{apptViol:[],specShort:[],transport:[],driverGap:[],unroutable:[],outside:[],impossible:[],softMiss:[],needTime:[],overSeat:false,missingGeo:false},softMiss:0,status:'g',reasons:[]};
+    flags:{apptViol:[],specShort:[],transport:[],driverGap:[],unroutable:[],outside:[],impossible:[],softMiss:[],needTime:[],needTag:[],overSeat:false,missingGeo:false},softMiss:0,status:'g',reasons:[]};
   if(!ordered.length){res.status=crew.length?'g':'n';res.startMin=null;res.finishMin=null;res.driveMin=0;res.driveH=0;res.onSiteH=0;res.win={endMin:CFGSTART()+MAXH()*60};res.ot=0;res.buffer=0;res.k=crew.length;res.empHours=[];res.maxEmpHours=0;res.overAllow=false;
     if(crew.length){const conc=maxConcurrent(crew),seats=SEATS(v);if(conc>seats){res.flags.overSeat=true;res.status='r';res.reasons.push('Too many people on '+v+' — '+conc+' at once but only '+seats+' seats.');}}
     return res;}
@@ -802,8 +814,10 @@ function simulate(d,v,sc,ordered){
     const serviceStart=clock; const est=effEst(sc,j,v);  // shared jobs: only THIS vehicle's share of the work
     const svc=serviceJob(crew,serviceStart,est); const depart=svc.end;
     onSiteClock+=Math.max(0,(depart-serviceStart)-svc.waited); const _kSt=crew.filter(c=>c.start<=serviceStart+1e-6&&serviceStart<c.end-1e-6).length||1; onSiteClock+=Math.max(0,svc.remaining||0)/_kSt; onSitePerson+=est; crewWait+=svc.waited||0;
-    const needSpec=j.skill==='Specialist'||j.skill==='Mixed';
-    if(needSpec&&!svc.specCovered)res.flags.specShort.push(j);
+    const _jc=jobCap(j);
+    const _capCov=_jc==='SPEC1'?svc.leadCovered:_jc==='SPEC2'?svc.specCovered:true;
+    if(!_capCov)res.flags.specShort.push(j);
+    if(_jc===null||_jc==='UNREC')res.flags.needTag.push(j);
     if(svc.hadStaff&&!svc.driverCovered)res.flags.driverGap.push(j);
     if(svc.impossible)res.flags.impossible.push(j);
     if(viol)res.flags.apptViol.push(viol);
@@ -841,8 +855,10 @@ function simulate(d,v,sc,ordered){
   });
   crew.forEach(c=>{if(c.outside&&res.flags.outside.indexOf(c.emp)<0)res.flags.outside.push(c.emp);});
   const conc=maxConcurrent(crew),seats=SEATS(v); if(conc>seats)res.flags.overSeat=true;
-  const needSpecDay=routable.concat(unroutable).some(j=>j.skill==='Specialist'||j.skill==='Mixed');
-  const haveSpec=crew.some(c=>c.spec);
+  const _allJ=routable.concat(unroutable);
+  const need1Day=_allJ.some(j=>jobCap(j)==='SPEC1'); const need2Day=_allJ.some(j=>jobCap(j)==='SPEC2');
+  const haveLead=crew.some(c=>c.lead); const haveSpec=crew.some(c=>c.spec);
+  const _untag=_allJ.filter(j=>{const c=jobCap(j);return c===null||c==='UNREC';});
   res.missingEst=ordered.filter(j=>!hasEst(sc,j)).length;
   let minNeed=null; if(res.driveH!=null){for(let kk=1;kk<=seats;kk++){if(res.driveH+res.onSiteH/kk<=res.win.netH){minNeed=kk;break;}}}
   res.minNeed=minNeed; res.seats=seats; res.fitsInSeats=minNeed!=null;
@@ -858,8 +874,10 @@ function simulate(d,v,sc,ordered){
       else if(!crew.length) why='no one is on '+v;
       else why='the run only reaches it '+(at!=null?'~'+fmtClock(at):'late')+', but '+capLabel;
       reasons.push('Can’t fit <b>'+where+'</b> on '+v+' — '+why+'.'); }); }
-  if(needSpecDay&&!haveSpec){st='r';reasons.push('Hedge/garden work here, but no specialist (Blake or Julen) on this truck.');}
-  if(res.flags.specShort.length&&haveSpec){st='r';reasons.push(res.flags.specShort.length+' specialist job(s) happen after the specialist has left.');}
+  if(need1Day&&!haveLead){st='r';reasons.push('SPECIALIST 1 job(s) need Blake — no one on '+v+' can do them.');}
+  if(need2Day&&!haveSpec){st='r';reasons.push('SPECIALIST 2 job(s) need Blake or Julen — no specialist on '+v+'.');}
+  if(res.flags.specShort.length&&(haveLead||haveSpec)){st='r';reasons.push(res.flags.specShort.length+' job(s) fall after the qualified person has left — check cover.');}
+  if(_untag.length){ if(st==='g')st='a'; reasons.push(_untag.length+' job(s) have no SPECIALIST/ANYONE tag in Zenkit — confirm who can do them (not auto-assigned).'); }
   if(res.flags.apptViol.length){st='r';res.flags.apptViol.forEach(x=>reasons.push('Can’t reach '+esc(x.job.address)+' by its '+apptLabel(x.appt)+' time (~'+fmtDur(x.by)+' late).'));}
   if(res.flags.driverGap.length){ st='r'; const nonDrivers=crew.filter(c=>!c.driver).map(c=>c.emp); const who=nonDrivers.length?nonDrivers.join(' & '):'the only crew on board';
     reasons.push('On '+v+', '+res.flags.driverGap.length+' job(s) are reached while '+who+' '+(nonDrivers.length>1?'aren’t':'isn’t')+' a licensed driver — put someone who can drive '+v+' on with them, or adjust their hours so a driver is always on board.'); }
@@ -1174,7 +1192,7 @@ function renderPool(date,day){
     const assignB=activeVEH(date).map(vv=>'<button class="'+(vv==='HOPPER'?'toH':vv==='MOE'?'toM':'')+'" data-assign="'+esc(vv)+'" data-key="'+esc(allocKey(j))+'">→ '+(vv===BB?'Bertha':vv)+'</button>').join('');
     const je=jobEst(scenario,j); const isTemp=(j.est==null&&je!=null); const noEst=(je==null);
     const planInput=(noEst||isTemp)?'<div class=shrow><span class=lbl style="min-width:0">Planning time:</span><input class=shmins type=number min=0 step=5 placeholder="min" value="'+(je!=null?je:'')+'" data-estov="'+esc(allocKey(j))+'"> min <span class=small muted>(temporary — not saved to Zenkit)</span></div>':'';
-    h+='<div class=jrow><div class=jmain><div class=jaddr>'+esc(j.address||'(no address)')+'<span class="sk '+(j.skill||'Unknown')+'">'+(j.skill||'?')+'</span>'+(j.appt?'<span class=appt>⏰'+apptLabel(normAppt(j.appt))+'</span>':'')+est+nomap+donem+tipTag+'</div><div class=jsvc>'+esc(j.service||'')+(je!=null?' · '+je+' min'+(isTemp?' (temp)':''):' · <span style=color:#b4452b>no time estimate</span>')+'</div>'+planInput+'</div>'+
+    h+='<div class=jrow><div class=jmain><div class=jaddr>'+esc(j.address||'(no address)')+capChip(j)+(j.appt?'<span class=appt>⏰'+apptLabel(normAppt(j.appt))+'</span>':'')+est+nomap+donem+tipTag+'</div><div class=jsvc>'+esc(j.service||'')+(je!=null?' · '+je+' min'+(isTemp?' (temp)':''):' · <span style=color:#b4452b>no time estimate</span>')+'</div>'+planInput+'</div>'+
       '<div class=assignbtns>'+assignB+
       '<button class=linkbtn style="font-size:11px;opacity:.65" data-tiptoggle="'+esc(tipKey(j))+'" title="This job needs the tip truck (Big Bertha)">'+(needsBigBertha(j)?'🚛 tip ✓':'🚛 tip?')+'</button>'+
       '<button class=linkbtn style="font-size:11px;opacity:.65" data-tonote="'+esc(classKey(j))+'" title="This is a note/reminder, not a job">not a job?</button>'+
@@ -1225,7 +1243,7 @@ function renderProposed(date){
   if(!list.length){box.innerHTML='';return;}
   let h='<div class=card style="border:2px solid #8a3ffb;background:#f7f2ff"><div class=sechead style="color:#6b2fb3">🆕 Proposed new job'+(list.length>1?'s':'')+' — NOT booked in Zenkit</div>'+
     '<div class="small" style="color:#6b2fb3;margin-bottom:6px">Found by “Find space”. It stays saved in this plan so you don’t lose it — but it is <b>not</b> a real booking until you add it in Zenkit yourself.</div>';
-  list.forEach(j=>{ h+='<div class=jrow><div class=jmain><div class=jaddr>'+esc(j.address)+'<span class="sk '+(j.skill||'Unknown')+'">'+(j.skill||'?')+'</span></div><div class=jsvc>'+esc(j.service||'')+(j.est!=null?' · '+j.est+' min':'')+'</div></div><button class=mvb style="color:#b4452b;border-color:#f3c9bf" data-rmprop="'+esc(j.id)+'">Remove</button></div>'; });
+  list.forEach(j=>{ h+='<div class=jrow><div class=jmain><div class=jaddr>'+esc(j.address)+''+capChip(j)+'</div><div class=jsvc>'+esc(j.service||'')+(j.est!=null?' · '+j.est+' min':'')+'</div></div><button class=mvb style="color:#b4452b;border-color:#f3c9bf" data-rmprop="'+esc(j.id)+'">Remove</button></div>'; });
   h+='</div>'; box.innerHTML=h;
 }
 function removeProposed(id){ const list=PROPOSED[curDay]||[]; const j=list.find(x=>x.id===id); PROPOSED[curDay]=list.filter(x=>x.id!==id); if(j&&scenario.alloc)delete scenario.alloc[allocKey(j)]; render(); }
@@ -1235,7 +1253,8 @@ function staffRowsHTML(){
   const btn=(name,attr,on,label,col)=>'<button data-staff="'+esc(name)+'" data-attr="'+attr+'" style="padding:3px 9px;border-radius:6px;cursor:pointer;border:1px solid '+(on?col:'#ccc')+';background:'+(on?col+'22':'#fff')+';color:'+(on?col:'#777')+'">'+label+'</button>';
   return STAFF.map(s=>'<div style="display:flex;align-items:center;gap:6px;padding:7px 0;border-bottom:1px solid #eee;flex-wrap:wrap">'+
       '<b style="flex:1;min-width:110px">'+esc(s.name)+(s.id?'':' <span class=small style="color:#b4452b" title="not matched to a Deputy ID">⚠ no ID</span>')+'</b>'+
-      btn(s.name,'specialist',!!s.specialist,'Specialist','#7a53b3')+
+      btn(s.name,'lead',isLead(s.name),'Lead · SPEC 1','#b23b3b')+
+      btn(s.name,'specialist',!!s.specialist,'Specialist · SPEC 2','#7a53b3')+
       btn(s.name,'driver',s.driver!==false,'Driver','#2e8b57')+
       btn(s.name,'bbDriver',bbElig(s),'🚛 Bertha','#8a6a2e')+
       btn(s.name,'active',s.active!==false,s.active!==false?'Active':'Inactive','#b4452b')+
@@ -1326,7 +1345,7 @@ function renderVehicles(date,day){
       const estDot=(j._status==='estimated')?'<span class=estdot>projected</span>':''; const nomap=!j.geo?'<span class=nomap>no map location</span>':''; const newTag=j._proposed?'<span class=appt style="background:#eae0ff;color:#6b2fb3">NEW</span>':'';
       const tipTag=needsBigBertha(j)?'<span class=appt style="background:#f0e6d2;color:#7a5a1e">🚛 tip truck</span>':'';
       h+='<div class=jrow draggable=true data-key="'+esc(allocKey(j))+'" ondragstart="dragStart(event)"><div class=jnum>'+(i+1)+'</div>'+
-        '<div class=jmain><div class=jaddr>'+esc(j.address||'(no address)')+'<span class="sk '+(j.skill||'Unknown')+'">'+(j.skill||'?')+'</span>'+(j.appt?'<span class=appt>⏰'+apptLabel(normAppt(j.appt))+'</span>':'')+estDot+nomap+newTag+tipTag+'</div>'+
+        '<div class=jmain><div class=jaddr>'+esc(j.address||'(no address)')+capChip(j)+(j.appt?'<span class=appt>⏰'+apptLabel(normAppt(j.appt))+'</span>':'')+estDot+nomap+newTag+tipTag+'</div>'+
         '<div class=jsvc>'+esc(j.service||'')+(j.est!=null?' · '+j.est+' min':' · <span style=color:#b4452b>no time</span>')+'</div></div>'+
         '<div class=jbtns><button class=ob data-ord=up data-v="'+esc(a.v)+'" data-key="'+esc(jobKey(j))+'" '+(i===0?'disabled':'')+'>▲</button>'+
           '<button class=ob data-ord=down data-v="'+esc(a.v)+'" data-key="'+esc(jobKey(j))+'" '+(i===ord.length-1?'disabled':'')+'>▼</button>'+
@@ -1428,13 +1447,15 @@ function renderEmployees(date,day){
   $('vehs').innerHTML=h;
 }
 function jobRowHTML(date,j,i,v,n,others,a){
+  var _st=(a&&a.stops)?a.stops.find(function(s){return s.job===j;}):null;
+  var _tl=''; if(_st&&_st.serviceStart!=null&&_st.depart!=null){ _tl='<span class=jtime>'+fmtClock(_st.serviceStart)+'\u2013'+fmtClock(_st.depart)+'</span>'+((_st.legMin!=null&&_st.legMin>0)?' <span class=jdrv>(drive '+fmtDur(_st.legMin)+' before)</span>':(i===0?' <span class=jdrv>(start)</span>':''))+' \u00B7 '; }
   const estDot=(j._status==='estimated')?'<span class=estdot>projected</span>':''; const nomap=!j.geo?'<span class=nomap>no map location</span>':''; const newTag=j._proposed?'<span class=appt style="background:#eae0ff;color:#6b2fb3">NEW</span>':'';
   const tipTag=needsBigBertha(j)?'<span class=appt style="background:#f0e6d2;color:#7a5a1e">🚛 tip truck</span>':'';
   const shared=isShared(scenario,j); const mine=effEst(scenario,j,v); const rem=unallocMins(scenario,j);
   const je=jobEst(scenario,j); const isTemp=(j.est==null && je!=null); const noEst=(je==null);
   let h='<div class=jrow draggable=true data-key="'+esc(allocKey(j))+'" ondragstart="dragStart(event)"><div class=jnum>'+(i+1)+'</div>'+
-    '<div class=jmain><div class=jaddr>'+esc(j.address||'(no address)')+'<span class="sk '+(j.skill||'Unknown')+'">'+(j.skill||'?')+'</span>'+(j.appt?'<span class=appt>⏰'+apptLabel(normAppt(j.appt))+'</span>':'')+(shared?'<span class=shbadge>⇄ shared</span>':'')+(rem>0?'<span class=rembadge>'+Math.round(rem)+' min unallocated</span>':'')+(noEst?'<span class=rembadge style="color:#b4452b;background:#fbeeea;border-color:#e9d7d2">no time estimate</span>':'')+estDot+nomap+newTag+tipTag+'</div>'+
-    '<div class=jsvc>'+esc(j.service||'')+(je!=null?' · '+je+' min total'+(isTemp?' (temp)':''):'')+(shared?' · <b>'+Math.round(mine)+' min here</b>':'')+'</div>';
+    '<div class=jmain><div class=jaddr>'+esc(j.address||'(no address)')+capChip(j)+(j.appt?'<span class=appt>⏰'+apptLabel(normAppt(j.appt))+'</span>':'')+(shared?'<span class=shbadge>⇄ shared</span>':'')+(rem>0?'<span class=rembadge>'+Math.round(rem)+' min unallocated</span>':'')+(noEst?'<span class=rembadge style="color:#b4452b;background:#fbeeea;border-color:#e9d7d2">no time estimate</span>':'')+estDot+nomap+newTag+tipTag+'</div>'+
+    '<div class=jsvc>'+_tl+esc(j.service||'')+(je!=null?' · '+je+' min total'+(isTemp?' (temp)':''):'')+(shared?' · <b>'+Math.round(mine)+' min here</b>':'')+'</div>';
   if(noEst||isTemp) h+='<div class=shrow><span class=lbl style="min-width:0">Planning time:</span><input class=shmins type=number min=0 step=5 placeholder="min" value="'+(je!=null?je:'')+'" data-estov="'+esc(allocKey(j))+'"> min <span class=small muted>(temporary — not saved to Zenkit)</span></div>';
   if(shared){
     const vlist=vehiclesForJob(scenario,j);
@@ -1569,9 +1590,14 @@ function reorder(v,key,dir){
   ord.splice(j,0,ord.splice(i,1)[0]); scenario.order=scenario.order||{}; scenario.order[v]=ord; render();
 }
 function autoAllocate(){
-  const map=regionVehMap(curDay,scenario);
-  unallocated(curDay,scenario).forEach(j=>{ scenario.alloc[allocKey(j)]= needsBigBertha(j)?BB:(map[j.area]||'HOPPER'); });
-  render(); toast('Suggested — review each truck, then Save');
+  const map=regionVehMap(curDay,scenario); const MV=VEH().filter(v=>v!==BB);
+  unallocated(curDay,scenario).forEach(j=>{
+    if(needsBigBertha(j)){ scenario.alloc[allocKey(j)]=BB; return; }
+    const cap=jobCap(j); let v=map[j.area]||'HOPPER';
+    if((cap==='SPEC1'||cap==='SPEC2') && !vehCanCap(curDay,v,scenario,cap)){ const alt=MV.find(x=>vehCanCap(curDay,x,scenario,cap)); if(alt)v=alt; }
+    scenario.alloc[allocKey(j)]=v;
+  });
+  render(); toast('Suggested — specialist jobs kept on a capable truck. Review, then Save.');
 }
 function dragStart(e){ e.dataTransfer.setData('text/plain', e.currentTarget.dataset.key); e.dataTransfer.effectAllowed='move'; }
 document.addEventListener('drop',e=>{ const veh=e.target.closest&&e.target.closest('[data-veh]'); if(!veh)return; e.preventDefault(); veh.classList.remove('dragover'); const key=e.dataTransfer.getData('text/plain'); if(key)assign(key,veh.dataset.veh); });
@@ -1772,7 +1798,8 @@ function stepDate(iso,freq){ if(freq>=28&&freq<=31){const d=new Date(iso+'T12:00
 function evaluateInsert(date,veh,sc,newJob){
   buildDay(date); newJob.date=date;   // must be dated to count as a job that day
   const crew=crewIntervals(date,veh,sc); if(!crew.length)return {noCrew:true,date,veh};
-  const needSpec=newJob.skill==='Specialist'||newJob.skill==='Mixed';
+  const _nc=jobCap(newJob);
+  const needSpec=(_nc==='SPEC1'&&!crew.some(c=>c.lead))||(_nc==='SPEC2'&&!crew.some(c=>c.spec));
   const haveSpec=crew.some(c=>c.spec);
   const base=assessVeh(date,veh,sc);
   const saved=DATA.jobs; DATA.jobs=DATA.jobs.concat([newJob]); rebuildMatrix(date);
@@ -1782,7 +1809,7 @@ function evaluateInsert(date,veh,sc,newJob){
   DATA.jobs=saved; rebuildMatrix(date);
   const newAppt=after.flags.apptViol.length>base.flags.apptViol.length;
   const newImposs=after.flags.impossible.length>base.flags.impossible.length;
-  const specShort=needSpec&&!haveSpec;
+  const specShort=needSpec;
   const over=!!after.overAllow;   // would adding the job push someone over the 10h/person allowance?
   const fit=!newAppt&&!newImposs&&!specShort&&!over;
   return {fit,noCrew:false,date,veh,addedDrive:Math.max(0,Math.round((after.driveMin||0)-(base.driveMin||0))),finish:after.finishMin,remaining:after.buffer,prox,skillOk:!specShort,specShort,newAppt,newOver:over,afterHours:after.maxEmpHours,driveComplete:after.driveComplete};
