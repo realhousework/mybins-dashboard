@@ -1,0 +1,21 @@
+name: planner-capwarn-patch
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    env:
+      TARGET: planner.html
+      PAIRS: '[{"n":"PL_LOGIC","o":"ICBjb25zdCBqZT1qb2JFc3Qoc2NlbmFyaW8saik7IGNvbnN0IGlzVGVtcD0oai5lc3Q9PW51bGwgJiYgamUhPW51bGwpOyBjb25zdCBub0VzdD0oamU9PW51bGwpOwogIGxldCBoPSc8ZGl2IGNsYXNzPWpyb3cgZHJhZ2dhYmxlPXRydWUgZGF0YS1rZXk9IicrZXNjKGFsbG9jS2V5KGopKSsnIiBvbmRyYWdzdGFydD0iZHJhZ1N0YXJ0KGV2ZW50KSI+PGRpdiBjbGFzcz1qbnVtPicrKGkrMSkrJzwvZGl2Picr","w":"ICBjb25zdCBqZT1qb2JFc3Qoc2NlbmFyaW8saik7IGNvbnN0IGlzVGVtcD0oai5lc3Q9PW51bGwgJiYgamUhPW51bGwpOyBjb25zdCBub0VzdD0oamU9PW51bGwpOwogIC8vIENhcGFiaWxpdHkgY2hlY2s6IGZsYWcgdGhlIGpvYiByZWQgd2hlbiBubyBxdWFsaWZpZWQgcGVyc29uIChTUEVDMT1CbGFrZTsgU1BFQzI9Qmxha2Ugb3IgSnVsZW4pCiAgLy8gaXMgb24gYW55IHZlaGljbGUgd29ya2luZyBpdC4gVGhlIG1hbmFnZXIgZml4ZXMgdGhlIGFsbG9jYXRpb24gYnkgaGFuZCDigJQgbm90aGluZyBpcyBhdXRvLW1vdmVkLgogIGNvbnN0IF9qY2FwPWpvYkNhcChqKTsgbGV0IF9jYXBVbm1ldD1mYWxzZSxfY2FwTmVlZD0nJzsKICBpZihfamNhcD09PSdTUEVDMSd8fF9qY2FwPT09J1NQRUMyJyl7IGxldCBfY292PWZhbHNlOyAodmVoaWNsZXNGb3JKb2Ioc2NlbmFyaW8sail8fFt2XSkuZm9yRWFjaChmdW5jdGlvbih2dil7IGNvbnN0IF9jdz0oKHNjZW5hcmlvLmhlbHBlcnMmJnNjZW5hcmlvLmhlbHBlcnNbdnZdKXx8W10pLm1hcChmdW5jdGlvbihoKXtyZXR1cm4gaC5lbXA7fSk7IGlmKF9qY2FwPT09J1NQRUMxJz9fY3cuc29tZShpc0xlYWQpOl9jdy5zb21lKGlzU3BlYykpX2Nvdj10cnVlOyB9KTsgaWYoIV9jb3Ype19jYXBVbm1ldD10cnVlO19jYXBOZWVkPShfamNhcD09PSdTUEVDMSc/J0JsYWtlJzonQmxha2Ugb3IgSnVsZW4nKTt9IH0KICBsZXQgaD0nPGRpdiBjbGFzcz0ianJvdycrKF9jYXBVbm1ldD8nIGNhcGJhZCc6JycpKyciIGRyYWdnYWJsZT10cnVlIGRhdGEta2V5PSInK2VzYyhhbGxvY0tleShqKSkrJyIgb25kcmFnc3RhcnQ9ImRyYWdTdGFydChldmVudCkiPjxkaXYgY2xhc3M9am51bT4nKyhpKzEpKyc8L2Rpdj4nKw=="},{"n":"PL_WARN","o":"ICAgICc8ZGl2IGNsYXNzPWpzdmM+JytfdGwrZXNjKGouc2VydmljZXx8JycpKyhqZSE9bnVsbD8nIMK3ICcramUrJyBtaW4gdG90YWwnKyhpc1RlbXA/JyAodGVtcCknOicnKTonJykrKHNoYXJlZD8nIMK3IDxiPicrTWF0aC5yb3VuZChtaW5lKSsnIG1pbiBoZXJlPC9iPic6JycpKyc8L2Rpdj4nOw==","w":"ICAgICc8ZGl2IGNsYXNzPWpzdmM+JytfdGwrZXNjKGouc2VydmljZXx8JycpKyhqZSE9bnVsbD8nIMK3ICcramUrJyBtaW4gdG90YWwnKyhpc1RlbXA/JyAodGVtcCknOicnKTonJykrKHNoYXJlZD8nIMK3IDxiPicrTWF0aC5yb3VuZChtaW5lKSsnIG1pbiBoZXJlPC9iPic6JycpKyc8L2Rpdj4nOwogIGlmKF9jYXBVbm1ldCkgaCs9JzxkaXYgY2xhc3M9Y2Fwd2Fybj7imqAgU3BlY2lhbGlzdCBqb2Ig4oCUIG5lZWRzICcrX2NhcE5lZWQrJyBvbiB0aGlzIHJ1biAobm8gb25lIGhlcmUgY2FuIGRvIGl0KTwvZGl2Pic7"},{"n":"PL_CSS","o":"LndyZWFkeS5ne2NvbG9yOiMxYTdhNDN9LndyZWFkeS5he2NvbG9yOiM4YTZkMWF9LndyZWFkeS5ye2NvbG9yOiNiNDQ1MmJ9LndyZWFkeS5ve2NvbG9yOiNiNTcwMWF9LndyZWFkeS5ue2NvbG9yOiM4YTk4OGZ9","w":"LndyZWFkeS5ne2NvbG9yOiMxYTdhNDN9LndyZWFkeS5he2NvbG9yOiM4YTZkMWF9LndyZWFkeS5ye2NvbG9yOiNiNDQ1MmJ9LndyZWFkeS5ve2NvbG9yOiNiNTcwMWF9LndyZWFkeS5ue2NvbG9yOiM4YTk4OGZ9Ci5qcm93LmNhcGJhZHtib3JkZXItbGVmdDozcHggc29saWQgI2MwMzkyYjtiYWNrZ3JvdW5kOiNmZGVjZWF9Ci5jYXB3YXJue2NvbG9yOiNiNDQ1MmI7Zm9udC13ZWlnaHQ6ODAwO2ZvbnQtc2l6ZToxMnB4O21hcmdpbi10b3A6M3B4fQ=="}]'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply capability-warning patch and commit
+        run: |
+          node -e 'const fs=require("fs");const pairs=JSON.parse(process.env.PAIRS);let c=fs.readFileSync(process.env.TARGET,"utf8");const before=c.length;for(const p of pairs){const o=Buffer.from(p.o,"base64").toString("utf8");const w=Buffer.from(p.w,"base64").toString("utf8");const n=c.split(o).length-1;if(n!==1){console.error("PATCH FAIL "+p.n+" expected 1 got "+n);process.exit(1);}c=c.split(o).join(w);}fs.writeFileSync(process.env.TARGET,c);console.log("patched "+process.env.TARGET+" "+before+" -> "+c.length);'
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add "$TARGET"
+          git commit -m "Planner: flag specialist jobs red when crew is not qualified"
+          git pull --rebase origin main
+          git push
