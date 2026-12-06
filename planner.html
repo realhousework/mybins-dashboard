@@ -146,6 +146,8 @@ dialog .df{padding:12px 18px;display:flex;gap:10px;justify-content:flex-end;bord
 .weekcard .scol{flex:1;min-width:0}
 .wready{font-weight:800;font-size:15px}
 .wready.g{color:#1a7a43}.wready.a{color:#8a6d1a}.wready.r{color:#b4452b}.wready.o{color:#b5701a}.wready.n{color:#8a988f}
+.jrow.capbad{border-left:3px solid #c0392b;background:#fdecea}
+.capwarn{color:#b4452b;font-weight:800;font-size:12px;margin-top:3px}
 .wsub{font-size:12.5px;color:#5b6b60;margin-top:3px}
 .wtag{display:inline-block;font-size:10.5px;font-weight:800;border-radius:999px;padding:2px 8px;margin:3px 5px 0 0}
 .wtag.busy{background:#fde8e4;color:#b4452b}.wtag.prov{background:#fff4d6;color:#8a6d1a}.wtag.alloc{background:#fff2e4;color:#b5701a}
@@ -1453,9 +1455,14 @@ function jobRowHTML(date,j,i,v,n,others,a){
   const tipTag=needsBigBertha(j)?'<span class=appt style="background:#f0e6d2;color:#7a5a1e">🚛 tip truck</span>':'';
   const shared=isShared(scenario,j); const mine=effEst(scenario,j,v); const rem=unallocMins(scenario,j);
   const je=jobEst(scenario,j); const isTemp=(j.est==null && je!=null); const noEst=(je==null);
-  let h='<div class=jrow draggable=true data-key="'+esc(allocKey(j))+'" ondragstart="dragStart(event)"><div class=jnum>'+(i+1)+'</div>'+
+  // Capability check: flag the job red when no qualified person (SPEC1=Blake; SPEC2=Blake or Julen)
+  // is on any vehicle working it. The manager fixes the allocation by hand — nothing is auto-moved.
+  const _jcap=jobCap(j); let _capUnmet=false,_capNeed='';
+  if(_jcap==='SPEC1'||_jcap==='SPEC2'){ let _cov=false; (vehiclesForJob(scenario,j)||[v]).forEach(function(vv){ const _cw=((scenario.helpers&&scenario.helpers[vv])||[]).map(function(h){return h.emp;}); if(_jcap==='SPEC1'?_cw.some(isLead):_cw.some(isSpec))_cov=true; }); if(!_cov){_capUnmet=true;_capNeed=(_jcap==='SPEC1'?'Blake':'Blake or Julen');} }
+  let h='<div class="jrow'+(_capUnmet?' capbad':'')+'" draggable=true data-key="'+esc(allocKey(j))+'" ondragstart="dragStart(event)"><div class=jnum>'+(i+1)+'</div>'+
     '<div class=jmain><div class=jaddr>'+esc(j.address||'(no address)')+capChip(j)+(j.appt?'<span class=appt>⏰'+apptLabel(normAppt(j.appt))+'</span>':'')+(shared?'<span class=shbadge>⇄ shared</span>':'')+(rem>0?'<span class=rembadge>'+Math.round(rem)+' min unallocated</span>':'')+(noEst?'<span class=rembadge style="color:#b4452b;background:#fbeeea;border-color:#e9d7d2">no time estimate</span>':'')+estDot+nomap+newTag+tipTag+'</div>'+
     '<div class=jsvc>'+_tl+esc(j.service||'')+(je!=null?' · '+je+' min total'+(isTemp?' (temp)':''):'')+(shared?' · <b>'+Math.round(mine)+' min here</b>':'')+'</div>';
+  if(_capUnmet) h+='<div class=capwarn>⚠ Specialist job — needs '+_capNeed+' on this run (no one here can do it)</div>';
   if(noEst||isTemp) h+='<div class=shrow><span class=lbl style="min-width:0">Planning time:</span><input class=shmins type=number min=0 step=5 placeholder="min" value="'+(je!=null?je:'')+'" data-estov="'+esc(allocKey(j))+'"> min <span class=small muted>(temporary — not saved to Zenkit)</span></div>';
   if(shared){
     const vlist=vehiclesForJob(scenario,j);
