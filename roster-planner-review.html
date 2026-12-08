@@ -225,6 +225,10 @@ label.fl{font-size:11px;color:#5b6b60;text-transform:uppercase;font-weight:700;l
 .draftbar{background:#eef6ff;border:1px solid #bcd9f5;color:#13385c;border-radius:10px;padding:10px 12px;margin:10px 0;font-size:13px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .draftbar.warn{background:#fff4e5;border-color:#f3d19e;color:#7a4b00}
 .draftbar .warnmsg{color:#a3341a;font-weight:600}
+.pendingbar{background:#fff8e6;border:1px solid #f0e2b8;color:#6b5312;border-radius:10px;padding:9px 12px;margin:8px 0;font-size:13px;display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+.pendingbar .pchip{background:#fff;border:1px solid #e3d08a;color:#6b5312;border-radius:999px;padding:3px 10px;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+.pendingbar .sub{color:#8a7b45}
+.wkdot-draft{display:inline-block;width:8px;height:8px;border-radius:50%;background:#e0a800;margin-left:6px;vertical-align:middle}
 #envchip:empty{display:none}
 #envchip{font-size:11px;font-weight:800;background:#fff3cd;color:#8a6d1a;border:1px solid #f0e2c4;border-radius:999px;padding:3px 9px;vertical-align:middle}
 </style></head>
@@ -1235,15 +1239,32 @@ if(typeof fitOf==='function'){ fitOf=function(winH,workH){ var sp=winH-workH;
 var _d2Load=(typeof loadDay!=='undefined')?loadDay:null;
 if(_d2Load){ loadDay=async function(){ _densIdx=null;_densMeanTilt=null; return await _d2Load.apply(this,arguments); }; }
 
-/* ============ CRASH-SAFE LOCAL DRAFT — survives Access logout / refresh / tab close ============ */
+/* ============ CRASH-SAFE LOCAL DRAFTS — whole week, survives logout / refresh / tab close ============
+   Autosaves every edited day to THIS browser (localStorage), per signed-in user + day. Never writes to the
+   server or Deputy on its own. On return it surfaces EVERY day with unsaved changes (not just the open one)
+   and lets you restore each; a restored draft keeps its ORIGINAL base version so the server's concurrency
+   guard rejects it if someone saved a newer roster meanwhile (no silent overwrite). Cleared on a real Save. */
 var DRAFT_USER='anon';
 var _userReady=(function(){ try{ return fetch('/api/me',{cache:'no-store'}).then(function(r){return r.ok?r.json():null;}).then(function(j){ if(j&&j.email) DRAFT_USER=j.email; }).catch(function(){}); }catch(e){ return Promise.resolve(); } })();
-function draftKey(date){ return 'mbroster:'+(IS_PREVIEW?'rev':'live')+':'+DRAFT_USER+':'+(date||DATE); }
-function writeDraft(){ try{ if(!STATE||!DATE||!DIRTY) return; localStorage.setItem(draftKey(DATE), JSON.stringify({v:1,user:DRAFT_USER,date:DATE,base:VERSION,ts:Date.now(),roster:STATE})); }catch(e){} }
-function clearDraft(date){ try{ localStorage.removeItem(draftKey(date||DATE)); }catch(e){} }
+function draftPrefix(){ return 'mbroster:'+(IS_PREVIEW?'rev':'live')+':'+DRAFT_USER+':'; }
+function draftKey(date){ return draftPrefix()+(date||DATE); }
+function writeDraft(){ try{ if(!STATE||!DATE||!DIRTY) return; localStorage.setItem(draftKey(DATE), JSON.stringify({v:1,user:DRAFT_USER,date:DATE,base:VERSION,ts:Date.now(),roster:STATE})); renderPendingBanner(); }catch(e){} }
+function clearDraft(date){ try{ localStorage.removeItem(draftKey(date||DATE)); renderPendingBanner(); }catch(e){} }
 function readDraft(date){ try{ var s=localStorage.getItem(draftKey(date)); if(!s) return null; var r=JSON.parse(s); return (r&&r.roster)?r:null; }catch(e){ return null; } }
-var _draftT=null; function scheduleDraft(){ if(_draftT) return; _draftT=setTimeout(function(){ _draftT=null; writeDraft(); }, 1200); }
+function allDrafts(){ var p=draftPrefix(), out=[]; try{ for(var i=0;i<localStorage.length;i++){ var k=localStorage.key(i); if(k&&k.indexOf(p)===0){ try{ var r=JSON.parse(localStorage.getItem(k)); if(r&&r.roster&&r.date) out.push(r); }catch(e){} } } }catch(e){} out.sort(function(a,b){return a.date<b.date?-1:(a.date>b.date?1:0);}); return out; }
+var _draftT=null; function scheduleDraft(){ if(_draftT) return; _draftT=setTimeout(function(){ _draftT=null; writeDraft(); }, 1000); }
 function draftAgo(ts){ var s=Math.max(0,Math.round((Date.now()-ts)/1000)); if(s<60) return s+'s ago'; var m=Math.round(s/60); if(m<60) return m+' min ago'; var h=Math.round(m/60); return h+(h===1?' hr ago':' hrs ago'); }
+function renderPendingBanner(){
+  var ds; try{ ds=allDrafts(); }catch(e){ ds=[]; }
+  var bar=document.getElementById('pendingbar');
+  if(!ds.length){ if(bar) bar.remove(); return; }
+  var host=document.querySelector('.wrap')||document.body;
+  if(!bar){ bar=document.createElement('div'); bar.id='pendingbar'; bar.className='pendingbar'; host.insertBefore(bar, host.firstChild); }
+  var chips=ds.map(function(r){ var lbl; try{ lbl=shortDay(r.date); }catch(e){ lbl=r.date; } return '<button class="pchip" data-d="'+r.date+'">'+esc(lbl)+'</button>'; }).join(' ');
+  bar.innerHTML='<b>Unsaved changes on this browser</b> — '+ds.length+' day'+(ds.length>1?'s':'')+': '+chips+' <button class="btn ghost sm" id="pendDiscardAll">Discard all</button> <span class="sub">Open each day to review &amp; restore, then Save.</span>';
+  Array.prototype.forEach.call(bar.querySelectorAll('.pchip'),function(b){ b.onclick=function(){ try{ showDay(b.getAttribute('data-d')); }catch(e){} }; });
+  var da=document.getElementById('pendDiscardAll'); if(da) da.onclick=function(){ if(confirm('Discard ALL unsaved drafts on this browser for every day?')){ ds.forEach(function(r){ try{ localStorage.removeItem(draftKey(r.date)); }catch(e){} }); renderPendingBanner(); try{ toast('Discarded all unsaved drafts'); }catch(e){} } };
+}
 function offerDraftRestore(){
   var d=readDraft(DATE); if(!d) return;
   try{ if(JSON.stringify(d.roster)===JSON.stringify(STATE)){ clearDraft(DATE); return; } }catch(e){}
@@ -1252,15 +1273,18 @@ function offerDraftRestore(){
   var bar=document.getElementById('draftbar'); if(!bar){ bar=document.createElement('div'); bar.id='draftbar'; host.insertBefore(bar, host.firstChild); }
   bar.className='draftbar'+(newer?' warn':'');
   bar.innerHTML='<b>Unsaved changes found</b> from '+draftAgo(d.ts)+' on this browser for '+esc(DATE)+'.'+
-    (newer?' <span class="warnmsg">⚠ The saved roster was updated by someone else (now v'+VERSION+') after your draft began — restoring will replace their version, so check carefully before you Save.</span>':'')+
+    (newer?' <span class="warnmsg">⚠ Someone saved a newer roster (now v'+VERSION+') after your draft began. If you restore and Save, the app will stop you with a conflict so you can merge — it will not silently overwrite their version.</span>':'')+
     ' <button class="btn sm" id="draftRestore">Restore my unsaved changes</button> <button class="btn ghost sm" id="draftDiscard">Discard</button>';
-  document.getElementById('draftRestore').onclick=function(){ STATE=d.roster; STATE.shifts=STATE.shifts||[]; STATE.tray=STATE.tray||[]; STATE.shared=STATE.shared||{}; DIRTY=true; bar.remove(); render(); toast('Restored your unsaved changes — review, then press Save'); };
+  document.getElementById('draftRestore').onclick=function(){ STATE=d.roster; STATE.shifts=STATE.shifts||[]; STATE.tray=STATE.tray||[]; STATE.shared=STATE.shared||{}; VERSION=(d.base||0); DIRTY=true; bar.remove(); render(); toast('Restored your unsaved changes — review, then press Save'); };
   document.getElementById('draftDiscard').onclick=function(){ clearDraft(DATE); bar.remove(); toast('Discarded the unsaved draft'); };
 }
 window.addEventListener('beforeunload', function(){ writeDraft(); });
 document.addEventListener('visibilitychange', function(){ if(document.visibilityState==='hidden') writeDraft(); });
 var _adRender=render; render=function(){ _adRender.apply(this,arguments); try{ if(DIRTY) scheduleDraft(); }catch(e){} };
-var _adLoad=loadDay; loadDay=async function(){ try{ await _userReady; }catch(e){} var r=await _adLoad.apply(this,arguments); try{ offerDraftRestore(); }catch(e){} return r; };
+var _adShowDay=(typeof showDay!=='undefined')?showDay:null;
+if(_adShowDay){ showDay=function(){ try{ if(window.DIRTY) writeDraft(); }catch(e){} return _adShowDay.apply(this,arguments); }; }  // save the day you're leaving BEFORE switching
+var _adLoad=loadDay; loadDay=async function(){ try{ await _userReady; }catch(e){} var r=await _adLoad.apply(this,arguments); try{ offerDraftRestore(); }catch(e){} try{ renderPendingBanner(); }catch(e){} return r; };
+try{ _userReady.then(function(){ setTimeout(function(){ try{ renderPendingBanner(); }catch(e){} }, 600); }); }catch(e){}
 (function(){ var c=document.getElementById('envchip'); if(c && IS_PREVIEW){ c.textContent='PREVIEW'; } })();
 
 boot();
