@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>myBins Roster Planner — REVIEW</title><style>
+<title>myBins Roster Planner</title><style>
 :root{color-scheme:light}*{box-sizing:border-box}
 body{margin:0;background:#f4f6f4;color:#17201a;font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif}
 .wrap{max-width:1180px;margin:0 auto;padding:16px 18px 70px}
@@ -221,12 +221,18 @@ label.fl{font-size:11px;color:#5b6b60;text-transform:uppercase;font-weight:700;l
 .zbaltxt{font-size:12px;color:#55605a;margin-top:5px;line-height:1.4}
 .zbaltxt .zwarn{color:#c0392b;font-weight:700}
 .zb.z1.on{background:#2e8b57;border-color:#2e8b57}.zb.z2.on{background:#2f6fb3;border-color:#2f6fb3}
+
+.draftbar{background:#eef6ff;border:1px solid #bcd9f5;color:#13385c;border-radius:10px;padding:10px 12px;margin:10px 0;font-size:13px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.draftbar.warn{background:#fff4e5;border-color:#f3d19e;color:#7a4b00}
+.draftbar .warnmsg{color:#a3341a;font-weight:600}
+#envchip:empty{display:none}
+#envchip{font-size:11px;font-weight:800;background:#fff3cd;color:#8a6d1a;border:1px solid #f0e2c4;border-radius:999px;padding:3px 9px;vertical-align:middle}
 </style></head>
 <body><div class="wrap">
   <header>
     <div class="hgrp">
       <a class="homebtn" id="opsHub" href="https://realhousework.github.io/mybins-dashboard/home.html">‹ Operations Hub</a>
-      <div class="logo">my<b>Bins</b> Roster Planner <span style="font-size:11px;font-weight:800;background:#fff3cd;color:#8a6d1a;border:1px solid #f0e2c4;border-radius:999px;padding:3px 9px;vertical-align:middle">REVIEW</span></div>
+      <div class="logo">my<b>Bins</b> Roster Planner <span id="envchip"></span></div>
     </div>
     <div class="asof" id="asof">loading…</div>
   </header>
@@ -435,7 +441,7 @@ async function boot(){
   dp.max=(feedMax>planMax)?feedMax:planMax;
   dp.onchange=function(){ DATE=dp.value; loadDay(); };
   $('#save').onclick=function(){ doSave(); };
-  $('#reset').onclick=async function(){ if(DIRTY && !confirm('Clear your changes and reset to the suggested roster?\n\nAnything you have moved or reassigned will be lost.')) return; STATE=suggested(); STATE.shifts=STATE.shifts||[]; STATE.tray=STATE.tray||[]; STATE.shared=STATE.shared||{}; CONF_RUN={}; CONF_VEH={}; buildSuggestions(); try{ await applyLearning(); }catch(e){} DIRTY=false; CONFLICT=null; render(); toast('Reset to the suggested roster'); };
+  $('#reset').onclick=async function(){ if(DIRTY && !confirm('Clear your changes and reset to the suggested roster?\n\nAnything you have moved or reassigned will be lost.')) return; STATE=suggested(); STATE.shifts=STATE.shifts||[]; STATE.tray=STATE.tray||[]; STATE.shared=STATE.shared||{}; CONF_RUN={}; CONF_VEH={}; buildSuggestions(); try{ await applyLearning(); }catch(e){} DIRTY=false; CONFLICT=null; try{clearDraft();}catch(e){} render(); toast('Reset to the suggested roster'); };
   initViews();
 }
 
@@ -825,23 +831,25 @@ async function doSave(forceBase){
     STATE.learn=buildLearn();        // run-ownership confirmations
     STATE.learnVeh=buildLearnVeh();  // vehicle-preference confirmations (independent)
     var base=(forceBase!=null)?forceBase:VERSION;
-    var r=await fetch('/api/roster-review/'+DATE,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({roster:STATE,baseVersion:base})});
+    var r=await fetch(SAVE_API+DATE,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({roster:STATE,baseVersion:base})});
     var j=await r.json();
-    if(j.ok){VERSION=j.version;DIRTY=false;CONFLICT=null;$('#saved').textContent='✓ Saved v'+VERSION;setTimeout(function(){$('#saved').textContent='';},2500);toast('Saved '+DATE);render();}
+    if(j.ok){VERSION=j.version;DIRTY=false;CONFLICT=null;try{clearDraft();}catch(e){}$('#saved').textContent='✓ Saved v'+VERSION;setTimeout(function(){$('#saved').textContent='';},2500);toast('Saved '+DATE);render();}
     else if(j.error==='conflict'){ CONFLICT=j.currentVersion; render(); toast('A newer version exists — your changes are kept; choose below.'); }
     else toast('Save failed: '+(j.error||'error'));
   }catch(e){toast('Save failed — check your connection');}
   SAVING=false;$('#save').disabled=false;
 }
+var IS_PREVIEW = /review|staging|preview/i.test(location.pathname);
+var SAVE_API = IS_PREVIEW ? '/api/roster-review/' : '/api/roster/';
 /* ===================== PHASE 1: WEEK VIEW / CHECK / COPY / WORKLOAD ===================== */
 var CURWEEK=0, WEEKCACHE={};
 var NSW_HOL={'2026-12-25':'Christmas Day','2026-12-26':'Boxing Day','2026-12-28':'Boxing Day (obs)','2027-01-01':"New Year's Day",'2027-01-26':'Australia Day'};
-var REVIEW_API='/api/roster-review/';
+var REVIEW_API=SAVE_API;
 // Reads try the isolated REVIEW store first (test saves win), then fall back to the LIVE store (real
 // confirmed history) so learning and copy use real rosters. WRITES only ever go to REVIEW.
 async function GET_ROSTER(date){
-  try{ var r=await fetch(REVIEW_API+date,{cache:'no-store'}); if(r.ok){ var j=await r.json(); if(j&&j.roster) return j; } }catch(e){}
-  try{ var r2=await fetch('/api/roster/'+date,{cache:'no-store'}); if(r2.ok){ var j2=await r2.json(); if(j2&&j2.roster){ j2._fromLive=true; return j2; } } }catch(e){}
+  if(IS_PREVIEW){ try{ var r=await fetch(REVIEW_API+date,{cache:'no-store'}); if(r.ok){ var j=await r.json(); if(j&&j.roster) return j; } }catch(e){} }
+  try{ var r2=await fetch('/api/roster/'+date,{cache:'no-store'}); if(r2.ok){ var j2=await r2.json(); if(j2&&j2.roster){ if(IS_PREVIEW) j2._fromLive=true; return j2; } } }catch(e){}
   return null;
 }
 async function putRoster(date,roster,base){ try{ var r=await fetch(REVIEW_API+date,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({roster:roster,baseVersion:base||0})}); var j=await r.json(); return j&&j.ok?j.version:null; }catch(e){return null;} }
@@ -1149,132 +1157,6 @@ function moveRunBetween(fromSi,toSi,id,beforeId){ var src=STATE.shifts[fromSi], 
 var _origLoadDay=loadDay; loadDay=async function(){ var rv=await _origLoadDay.apply(this,arguments); try{ await ensureBinsTimes(DATE); render(); }catch(e){} return rv; };
 var _origRender=render; render=function(){ _origRender(); try{ renderWorkload(); }catch(e){} try{ renderTimes(); }catch(e){} try{ wireDrag(); }catch(e){} };
 
-/* ===================== PHASE 3 — VIRTUAL AREA ZONING (review only; Zenkit read-only) =====================
-   Mosman is split into Zone 1 / Zone 2 using the per-property `stops` the feed already provides. Zones are
-   stored in OUR database, never in Zenkit. Each run is replaced by its zone runs; every stop lands in exactly
-   one zone (or a flagged UNZONED bucket), zone bins always sum back to the original run, and a day can't be
-   "ready" while any required Mosman work is still unzoned. */
-var ZONE_AREA='MOSMAN';
-var ZONE_KEY='2099-12-31';
-var ZONEMAP={};
-var ZONES_ON=false;   // Mosman virtual zoning OFF by default — normal approach is Zenkit's own area/zone structure. Wes can opt in via the toggle.
-var ZONE_DRAFT=true;            // zones are a DRAFT until Wes confirms them
-var ZONE_VER=0;
-var ZONE_SEED={
- 1:['SPIT ROAD','WARRINGAH ROAD','AVENUE ROAD','THE ESPLANADE','PARK AVENUE','MANDOLONG ROAD','AWABA STREET','BOTANIC ROAD','ALMORA STREET','SPENCER ROAD','THE AVENUE ROAD','PARRIWI ROAD','BALMORAL AVENUE','OURIMBAH ROAD','SILEX ROAD','ESTHER ROAD','PINDARI AVENUE','MISTRAL AVENUE','SUPERBA PARADE','PEARL BAY AVENUE','STANTON ROAD','WUDGONG STREET','ROYALIST ROAD','SIRIUS AVENUE','CALYPSO AVENUE','CLANALPINE STREET','KARDINIA ROAD','WYONG ROAD'],
- 2:['RAGLAN STREET','MIDDLE HEAD ROAD','SHADFORTH STREET','SPOFFORTH STREET','PRINCE STREET','PRINCE ALBERT STREET','SOMERSET STREET','MOSMAN STREET','MUSTON STREET','GURRIGAL STREET','PUNCH STREET','CLIFFORD STREET','RICKARD AVENUE','MORUBEN ROAD','CABRAMATTA ROAD','HALE ROAD','UPPER FAIRFAX ROAD','BRADLEYS HEAD ROAD','MUSGRAVE STREET','COWLES ROAD','REDAN LANE','ROSE CRESCENT','BAY STREET','CALLIOPE STREET','BUENA VISTA AVENUE','HOLT AVENUE','BELMONT ROAD','WATER LANE','OSWALD STREET','BURRAWONG AVENUE','HOPETOUN AVENUE','SHELLBANK AVENUE','ELFRIDA STREET','MORAN STREET','CORONATION AVENUE','KIRKOSWALD AVENUE','CARRINGTON AVENUE','BLOXSOME LANE','SAINT ELMO STREET','MORELLA ROAD','WUNDA ROAD','LAVONI STREET','STANLEY AVENUE']
-};
-function zNormStreet(addr){ var a=String(addr==null?'':addr).split(',')[0]||'';
-  a=a.replace(/\(\d+\)\s*$/,'').replace(/^\s*\*+\s*/,'').replace(/^\s*\d+[A-Za-z]?(?:\s*-\s*\d+[A-Za-z]?)?\s+/,'').replace(/^(unit|u|shop|villa|suite|apt)\s+\S+\s+/i,'').replace(/\s*\(.*$/,'').trim().toUpperCase();
-  return a||'(UNKNOWN)'; }
-var _stopsIdx=null;
-function zStopsFor(id){ if(!_stopsIdx){ _stopsIdx={}; (FEED.runs||[]).forEach(function(r){ if(r&&r.shortId) _stopsIdx[r.shortId]=r.stops||[]; }); } return _stopsIdx[id]||null; }
-function zIsZoneArea(rk){ return new RegExp('^'+ZONE_AREA+'\\|(OUT|IN|CLEAN)$').test(rk||''); }
-function zExpandRun(orig){
-  var stops=zStopsFor(orig.id); if(!stops||!stops.length) return null;
-  var groups={1:[],2:[],UZ:[]};
-  stops.forEach(function(s){ var st=zNormStreet(s.addr); var z=ZONEMAP[st]; var b=0; (s.jobs||[]).forEach(function(j){ b+=(j.bins||0); });
-    var rec={addr:s.addr, street:st, bins:b};
-    if(z===1) groups[1].push(rec); else if(z===2) groups[2].push(rec); else groups.UZ.push(rec);
-  });
-  var origBins=orig.bins||0, out=[];
-  function mk(zlabel,list,sub){ if(!list.length) return; var zb=list.reduce(function(a,p){return a+p.bins;},0);
-    var r=Object.assign({},orig);
-    r.id=orig.id+'~'+sub; r.runKey=(orig.runKey||'')+'|'+sub; r.short=(orig.short||orig.name)+' · '+zlabel;
-    r.bins=zb; r.props=list.length; r.ph=origBins>0?+( (orig.ph||0)*zb/origBins ).toFixed(3):(orig.ph||0);
-    r._zoneOf=orig.id; r._zoneLabel=zlabel; r._streets=list.map(function(p){return p.street;}); r._zoneBins=zb; r._unzoned=(sub==='UZ');
-    out.push(r); }
-  mk('Zone 1',groups[1],'Z1'); mk('Zone 2',groups[2],'Z2'); mk('UNZONED — assign',groups.UZ,'UZ');
-  var sum=out.reduce(function(a,r){return a+r._zoneBins;},0);
-  out._reconciles=(sum===origBins); out._origBins=origBins; out._sumBins=sum;
-  return out;
-}
-function zApply(){
-  if(!FEED||!FEED.byDate) return;
-  if(!FEED.__obd) FEED.__obd=FEED.byDate;
-  var src=FEED.__obd; var nb={};
-  Object.keys(src).forEach(function(d){ var outArr=[];
-    (src[d]||[]).forEach(function(run){ if(ZONES_ON && zIsZoneArea(run.runKey)){ var ex=zExpandRun(run); if(ex&&ex.length){ ex.forEach(function(r){outArr.push(r);}); return; } } outArr.push(run); });
-    nb[d]=outArr; });
-  FEED.byDate=nb;
-}
-async function zLoad(){
-  try{ var r=await fetch(REVIEW_API+ZONE_KEY,{cache:'no-store'}); if(r.ok){ var j=await r.json(); if(j&&j.roster&&j.roster.zones){ ZONEMAP=j.roster.zones; ZONES_ON=j.roster.on===true; ZONE_DRAFT=j.roster.draft!==false; ZONE_VER=j.version||0; return; } } }catch(e){}
-  ZONEMAP={}; Object.keys(ZONE_SEED).forEach(function(z){ ZONE_SEED[z].forEach(function(st){ ZONEMAP[st]=+z; }); });
-  ZONES_ON=false; ZONE_DRAFT=true; ZONE_VER=0;
-}
-async function zSave(){ try{ var r=await fetch(REVIEW_API+ZONE_KEY,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({roster:{__zonecfg:true,zones:ZONEMAP,on:ZONES_ON,draft:ZONE_DRAFT},baseVersion:ZONE_VER})}); var j=await r.json(); if(j&&j.ok){ ZONE_VER=j.version; return true; } if(j&&j.error==='conflict'){ ZONE_VER=j.currentVersion; return await zSave(); } }catch(e){} return false; }
-function zAllStreets(){ var m={}; (FEED.runs||[]).forEach(function(r){ if(!zIsZoneArea(r.runKey)) return; (r.stops||[]).forEach(function(s){ var st=zNormStreet(s.addr); var b=0;(s.jobs||[]).forEach(function(j){b+=(j.bins||0);}); m[st]=(m[st]||0)+b; }); });
-  return Object.keys(m).sort(function(a,b){return m[b]-m[a];}).map(function(st){return {street:st,bins:m[st],zone:ZONEMAP[st]||0};}); }
-function zUnzonedStreets(){ return zAllStreets().filter(function(s){return !s.zone;}); }
-// unzoned bins still due on a given date (blocks "ready")
-function zUnzonedBinsOn(date){ var arr=(FEED.byDate&&FEED.byDate[date])||[]; var b=0; arr.forEach(function(x){ if(/\|UZ$/.test(x.runKey||'')) b+=(x.bins||0); }); return b; }
-
-/* ---- UI ---- */
-function zReconcileReport(){ var bad=[]; var src=FEED.__obd||{};
-  Object.keys(src).forEach(function(d){ (src[d]||[]).forEach(function(run){ if(!zIsZoneArea(run.runKey)) return; var ex=zExpandRun(run); if(!ex){ bad.push(d+' '+run.runKey+': no per-property data'); return; } if(!ex._reconciles) bad.push(d+' '+run.runKey+': '+ex._sumBins+'≠'+ex._origBins); }); });
-  return bad; }
-function zOpenEditor(){
-  var streets=zAllStreets();
-  var z1=streets.filter(function(s){return s.zone===1;}), z2=streets.filter(function(s){return s.zone===2;}), uz=streets.filter(function(s){return !s.zone;});
-  function bsum(a){return a.reduce(function(x,s){return x+s.bins;},0);}
-  var z1b=bsum(z1),z2b=bsum(z2),uzb=bsum(uz),tot=z1b+z2b||1;
-  // a street row offers the TWO other destinations as one-tap moves (plus unzoned)
-  function row(s){ return '<div class="zrow" data-st="'+esc(s.street)+'"><span class="zst">'+esc(s.street)+' <b>'+s.bins+'</b></span>'+
-    '<span class="zbtns"><button class="zb z1'+(s.zone===1?' on':'')+'" data-zset="1">Z1</button><button class="zb z2'+(s.zone===2?' on':'')+'" data-zset="2">Z2</button><button class="zb'+(!s.zone?' on':'')+'" data-zset="0">—</button></span></div>'; }
-  var pct1=Math.round(100*z1b/tot), pct2=100-pct1;
-  var html='<div class="zmodal-bg" id="zmodalbg"></div><div class="zmodal" id="zmodal">'+
-    '<div class="zhd"><b>Mosman zones</b> '+(ZONE_DRAFT?'<span class="zdraft">DRAFT</span>':'<span class="zconf">confirmed</span>')+' — tap <b>Z1</b> / <b>Z2</b> to move a street, or <b>—</b> to leave it unzoned. Stored in our own system; <b>Zenkit is never changed.</b>'+
-      '<button class="zx" id="zclose">✕</button></div>'+
-    '<div class="zoptnote" style="font-size:11.5px;color:#6b756e;margin:2px 0 6px">Optional — <b>off by default</b>. Normally Mosman runs as a single area and the planner uses Zenkit’s own zones (North Sydney, Manly B3–B7, Warringah, Pittwater) for areas that are already split. Only turn this on if you want to split Mosman between two people.</div>'+
-    '<label class="ztoggle"><input type="checkbox" id="zon"'+(ZONES_ON?' checked':'')+'> Split Mosman into zones</label>'+
-    '<div class="zbal"><div class="zbalbar"><span class="zb1" style="width:'+pct1+'%"></span><span class="zb2" style="width:'+pct2+'%"></span></div>'+
-      '<div class="zbaltxt">Zone 1 <b>'+z1b+'</b> bins ('+pct1+'%) · Zone 2 <b>'+z2b+'</b> ('+pct2+'%)'+(uz.length?' · <span class="zwarn">Unzoned '+uzb+'</span>':'')+' — balance across the fortnight; a single day can still look uneven, so move streets to match how the boys actually work.</div></div>'+
-    (uz.length?'<div class="zwarnline">⚠ '+uz.length+' street(s) still UNZONED — their jobs show as “UNZONED — assign” and a day can’t be marked ready until they’re placed.</div>':'')+
-    '<div class="zcols"><div class="zcol"><h5>Zone 1 · Spit/Balmoral</h5>'+(z1.map(row).join('')||'<div class="zempty">none</div>')+'</div>'+
-      '<div class="zcol"><h5>Zone 2 · Harbour</h5>'+(z2.map(row).join('')||'<div class="zempty">none</div>')+'</div>'+
-      '<div class="zcol"><h5>Unzoned</h5>'+(uz.map(row).join('')||'<div class="zempty">none ✓</div>')+'</div></div>'+
-    '<div class="zfoot"><span id="zmsg"></span>'+
-      (ZONE_DRAFT?'<button class="btn ghost sm" id="zconfirm" title="Clear the DRAFT label once you'+String.fromCharCode(39)+'re happy">Confirm zones</button>':'')+
-      '<button class="btn ghost sm" id="zcancel">Close</button><button class="btn" id="zsave">Save zones</button></div>'+
-    '</div>';
-  var host=document.createElement('div'); host.id='zhost'; host.innerHTML=html; document.body.appendChild(host);
-  function close(){ var h=document.getElementById('zhost'); if(h)h.remove(); }
-  document.getElementById('zclose').onclick=close; document.getElementById('zcancel').onclick=close; document.getElementById('zmodalbg').onclick=close;
-  document.getElementById('zon').onchange=function(e){ ZONES_ON=e.target.checked; };
-  Array.prototype.forEach.call(document.querySelectorAll('#zmodal [data-zset]'),function(b){ b.onclick=function(){ var st=b.closest('.zrow').dataset.st; var v=+b.dataset.zset; if(v===0) delete ZONEMAP[st]; else ZONEMAP[st]=v; close(); zOpenEditor(); }; });
-  var zc=document.getElementById('zconfirm'); if(zc) zc.onclick=function(){ ZONE_DRAFT=false; close(); zOpenEditor(); };
-  document.getElementById('zsave').onclick=async function(){ var m=document.getElementById('zmsg'); m.textContent='Saving…'; var ok=await zSave(); if(ok){ _stopsIdx=null; zApply(); m.textContent='Saved ✓'; setTimeout(function(){ close(); try{ if($('#dayview').style.display!=='none') loadDay(); else renderWeek(); }catch(e){} },450);} else m.textContent='Save failed'; };
-}
-function zRenderAnnotate(){
-  if(!ZONES_ON) return;
-  document.querySelectorAll('#cards .job').forEach(function(job){ var mv=job.querySelector('[data-mv]'); if(!mv) return; var id=mv.dataset.mv.split('|')[1]; var r=(typeof runById==='function')&&runById(id); if(!r||!r._zoneLabel) return;
-    if(job.querySelector('.zstreets')) return;
-    var cls=r._unzoned?'zstreets zuz':'zstreets'; var streets=(r._streets||[]); var uniq=[]; streets.forEach(function(s){ if(uniq.indexOf(s)<0)uniq.push(s); });
-    job.insertAdjacentHTML('beforeend','<div class="'+cls+'">'+(r._unzoned?'⚠ ':'')+esc(uniq.slice(0,8).join(', '))+(uniq.length>8?' +'+(uniq.length-8)+' more':'')+'</div>');
-  });
-  // day-view banner: draft + unzoned count
-  try{ var main=$('#main'); if(main && $('#dayview').style.display!=='none' && typeof DATE!=='undefined'){ var ub=zUnzonedBinsOn(DATE);
-    var ex=document.getElementById('zbanner'); if(ex) ex.remove();
-    if(ZONE_AREA && (ZONE_DRAFT||ub>0)){ var h='<div id="zbanner" class="zbanner">⚑ Mosman zones '+(ZONE_DRAFT?'<span class="zdraft">DRAFT</span> ':'')+
-      (ub>0?'· <b>'+ub+'</b> bins on unzoned streets — place them before this day is ready ':'· all streets zoned ')+
-      '<button class="btn ghost sm" id="zbtn2">Open ⚑ Mosman zones</button></div>';
-      var cards=$('#cards'); if(cards) cards.insertAdjacentHTML('beforebegin',h); else main.insertAdjacentHTML('afterbegin',h);
-      var b2=document.getElementById('zbtn2'); if(b2) b2.onclick=zOpenEditor; }
-  } }catch(e){}
-}
-function zInjectButton(){ var bar=$('#viewbar'); if(!bar) return; var b=document.getElementById('zbtn');
-  if(!b){ b=document.createElement('button'); b.id='zbtn'; b.className='btn ghost sm'; b.onclick=zOpenEditor; bar.appendChild(b); }
-  b.innerHTML='⚑ Mosman zones'+(ZONE_DRAFT?' <span class="zdraft">DRAFT</span>':''); }
-// readiness: a day can't be green while required Mosman work is unzoned
-var _zIssues=(typeof issuesOf!=='undefined')?issuesOf:null;
-if(_zIssues) issuesOf=function(state,date,suggSet){ var r=_zIssues(state,date,suggSet)||{red:[],amber:[],un:0,sugg:0};
-  if(ZONES_ON){ var ub=zUnzonedBinsOn(date); if(ub>0){ r.red=r.red||[]; r.red.unshift('Mosman: '+ub+' bins on unzoned streets — place them in ⚑ Mosman zones (can’t be ready until zoned)'); } }
-  return r; };
-// boot: load + apply zones before first render
-var _zInit=(typeof initViews!=='undefined')?initViews:null;
-initViews=async function(){ try{ await zLoad(); _stopsIdx=null; zApply(); }catch(e){} if(_zInit) _zInit(); try{ zInjectButton(); }catch(e){} };
-var _zRender=render; render=function(){ _zRender(); try{ zRenderAnnotate(); }catch(e){} try{ zInjectButton(); }catch(e){} };
 
 /* ===================== PHASE 4 — AREA/DENSITY-AWARE WORKLOAD (review only) =====================
    Flat per-bin rates over-estimated dense areas (Manly) and under-estimated spread ones. We keep the model's
@@ -1352,8 +1234,37 @@ if(typeof fitOf==='function'){ fitOf=function(winH,workH){ var sp=winH-workH;
 }; }
 var _d2Load=(typeof loadDay!=='undefined')?loadDay:null;
 if(_d2Load){ loadDay=async function(){ _densIdx=null;_densMeanTilt=null; return await _d2Load.apply(this,arguments); }; }
+
+/* ============ CRASH-SAFE LOCAL DRAFT — survives Access logout / refresh / tab close ============ */
+var DRAFT_USER='anon';
+var _userReady=(function(){ try{ return fetch('/api/me',{cache:'no-store'}).then(function(r){return r.ok?r.json():null;}).then(function(j){ if(j&&j.email) DRAFT_USER=j.email; }).catch(function(){}); }catch(e){ return Promise.resolve(); } })();
+function draftKey(date){ return 'mbroster:'+(IS_PREVIEW?'rev':'live')+':'+DRAFT_USER+':'+(date||DATE); }
+function writeDraft(){ try{ if(!STATE||!DATE||!DIRTY) return; localStorage.setItem(draftKey(DATE), JSON.stringify({v:1,user:DRAFT_USER,date:DATE,base:VERSION,ts:Date.now(),roster:STATE})); }catch(e){} }
+function clearDraft(date){ try{ localStorage.removeItem(draftKey(date||DATE)); }catch(e){} }
+function readDraft(date){ try{ var s=localStorage.getItem(draftKey(date)); if(!s) return null; var r=JSON.parse(s); return (r&&r.roster)?r:null; }catch(e){ return null; } }
+var _draftT=null; function scheduleDraft(){ if(_draftT) return; _draftT=setTimeout(function(){ _draftT=null; writeDraft(); }, 1200); }
+function draftAgo(ts){ var s=Math.max(0,Math.round((Date.now()-ts)/1000)); if(s<60) return s+'s ago'; var m=Math.round(s/60); if(m<60) return m+' min ago'; var h=Math.round(m/60); return h+(h===1?' hr ago':' hrs ago'); }
+function offerDraftRestore(){
+  var d=readDraft(DATE); if(!d) return;
+  try{ if(JSON.stringify(d.roster)===JSON.stringify(STATE)){ clearDraft(DATE); return; } }catch(e){}
+  var newer=(VERSION>0 && (d.base||0) < VERSION);
+  var host=document.getElementById('dayview')||document.body;
+  var bar=document.getElementById('draftbar'); if(!bar){ bar=document.createElement('div'); bar.id='draftbar'; host.insertBefore(bar, host.firstChild); }
+  bar.className='draftbar'+(newer?' warn':'');
+  bar.innerHTML='<b>Unsaved changes found</b> from '+draftAgo(d.ts)+' on this browser for '+esc(DATE)+'.'+
+    (newer?' <span class="warnmsg">⚠ The saved roster was updated by someone else (now v'+VERSION+') after your draft began — restoring will replace their version, so check carefully before you Save.</span>':'')+
+    ' <button class="btn sm" id="draftRestore">Restore my unsaved changes</button> <button class="btn ghost sm" id="draftDiscard">Discard</button>';
+  document.getElementById('draftRestore').onclick=function(){ STATE=d.roster; STATE.shifts=STATE.shifts||[]; STATE.tray=STATE.tray||[]; STATE.shared=STATE.shared||{}; DIRTY=true; bar.remove(); render(); toast('Restored your unsaved changes — review, then press Save'); };
+  document.getElementById('draftDiscard').onclick=function(){ clearDraft(DATE); bar.remove(); toast('Discarded the unsaved draft'); };
+}
+window.addEventListener('beforeunload', function(){ writeDraft(); });
+document.addEventListener('visibilitychange', function(){ if(document.visibilityState==='hidden') writeDraft(); });
+var _adRender=render; render=function(){ _adRender.apply(this,arguments); try{ if(DIRTY) scheduleDraft(); }catch(e){} };
+var _adLoad=loadDay; loadDay=async function(){ try{ await _userReady; }catch(e){} var r=await _adLoad.apply(this,arguments); try{ offerDraftRestore(); }catch(e){} return r; };
+(function(){ var c=document.getElementById('envchip'); if(c && IS_PREVIEW){ c.textContent='PREVIEW'; } })();
+
 boot();
 // Operations Hub: warn before leaving with unsaved changes.
 (function(){var h=document.getElementById('opsHub');if(h)h.addEventListener('click',function(e){if(typeof DIRTY!=='undefined'&&DIRTY&&!confirm('You have unsaved changes to this roster. Leave and lose them?'))e.preventDefault();});})();
 </script>
-</body></html>
+<script src="/deputy/adapter-bins.js"></script><script src="/deputy/panel.js"></script></body></html>
