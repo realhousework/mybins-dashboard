@@ -1,0 +1,26 @@
+name: Roster planner deploy guard
+# Runs on EVERY change to the planner files (i.e. every deployment) and on demand, plus a weekly safety net.
+# Fails the commit if approved features are missing from LIVE, present in REVIEW but not LIVE, if Mosman
+# reappears, or if the Deputy panel could double. Make this a REQUIRED status check in branch protection
+# to block a bad roster deploy from being merged.
+on:
+  push:
+    paths:
+      - 'roster-planner.html'
+      - 'roster-planner-review.html'
+  workflow_dispatch:
+  schedule:
+    - cron: "17 20 * * 1"
+permissions:
+  contents: read
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Verify approved features are live before this deploy counts as good
+        run: node roster-guard.js
