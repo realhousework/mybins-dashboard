@@ -231,6 +231,8 @@ label.fl{font-size:11px;color:#5b6b60;text-transform:uppercase;font-weight:700;l
 .wkdot-draft{display:inline-block;width:8px;height:8px;border-radius:50%;background:#e0a800;margin-left:6px;vertical-align:middle}
 #envchip:empty{display:none}
 #envchip{font-size:11px;font-weight:800;background:#fff3cd;color:#8a6d1a;border:1px solid #f0e2c4;border-radius:999px;padding:3px 9px;vertical-align:middle}
+.copybanner{background:#e7f4ec;border:1px solid #cfe9d9;color:#1a5a34;border-radius:10px;padding:9px 12px;margin:8px 0;font-size:13px}
+.copybanner.err{background:#fde8e4;border-color:#f3c9bf;color:#8a2f1a}
 </style></head>
 <body><div class="wrap">
   <header>
@@ -251,7 +253,7 @@ label.fl{font-size:11px;color:#5b6b60;text-transform:uppercase;font-weight:700;l
     <div><span class="dow" id="dow"></span> <span class="rotbadge" id="rot"></span></div>
     <div class="spacer"></div>
     <button class="btn ghost sm" id="reset">Reset to suggested</button>
-    <button class="btn ghost sm" id="copyweek">Copy last week</button><button class="btn ghost sm" id="copyfort" title="Same fortnightly rotation (14 days ago)">Same fortnight</button><button class="btn" id="save">Save plan</button>
+    <button class="btn ghost sm" id="copyweek" title="Copies last week into THIS day as an unsaved draft — press Save to keep it">Copy last week (draft)</button><button class="btn ghost sm" id="copyfort" title="Same fortnightly rotation (14 days ago)">Same fortnight</button><button class="btn" id="save">Save plan</button>
     <span class="saved" id="saved"></span>
   </div>
   <div class="summary" id="summary"></div>
@@ -979,7 +981,7 @@ async function renderWeek(){
 function weekBarHtml(wk){ var rot=rotationOf(wk.mon)==='W1'?'Week 1':'Week 2';
   return '<div class="wkhd"><button class="wknav" id="wprev">‹</button><div class="wktitle">'+esc(shortDay(wk.mon))+' – '+esc(shortDay(wk.days[4]))+' · '+rot+'</div><button class="wknav" id="wnext">›</button>'+
     '<span style="flex:1"></span>'+
-    '<button class="btn ghost sm" id="cpWeek7">⧉ Copy last week</button>'+
+    '<button class="btn ghost sm" id="cpWeek7" title="Copies last week into this week and SAVES all 5 days to the roster immediately">⧉ Copy last week (saves)</button>'+
     '<button class="btn ghost sm" id="cpWeek14" title="Same fortnightly rotation — matches recurring cleans better">⧉ Same fortnight</button></div>';
 }
 function wireWeekBar(){
@@ -998,6 +1000,13 @@ function buildCopy(srcRoster,srcDate,targetDate){
   var shared={}; var sm=srcRoster.shared||{}; Object.keys(sm).forEach(function(id){ if(dueById[id]&&placed[id]) shared[id]=sm[id]; });
   return {shifts:shifts,tray:tray,shared:shared,crews:srcRoster.crews||{},carried:carried};
 }
+function showCopyBanner(isErr, msg){
+  var host=document.getElementById('weekview')||document.body;
+  var b=document.getElementById('copybanner'); if(!b){ b=document.createElement('div'); b.id='copybanner'; host.insertBefore(b, host.firstChild); }
+  b.className='copybanner'+(isErr?' err':'');
+  b.innerHTML=esc(msg)+' <button class="btn ghost sm" id="copyBanX">Dismiss</button>';
+  var x=document.getElementById('copyBanX'); if(x) x.onclick=function(){ b.remove(); };
+}
 async function copyWeek(offset,label){
   var wk=weeksList()[CURWEEK]; if(!wk) return;
   var tgt=await Promise.all(wk.days.map(function(d){ return fetch(REVIEW_API+d,{cache:'no-store'}).then(function(r){return r.ok?r.json():null;}).catch(function(){return null;}); }));
@@ -1005,16 +1014,23 @@ async function copyWeek(offset,label){
   if(savedT.length && !confirm('This will replace your saved plans for '+savedT.map(function(d){return shortDay(d);}).join(', ')+' with '+label+", applied to this week's actual Zenkit jobs.\n\nContinue?")) return;
   var ex=$('#ckbox'); if(ex)ex.remove();
   $('#weekview').insertAdjacentHTML('afterbegin','<div class="ck" id="ckbox"><div class="loading">Preparing the week from '+esc(label)+'…</div></div>');
-  var done=0,noSrc=0;
+  var okDays=[], failDays=[], noSrcDays=[];
   for(var i=0;i<wk.days.length;i++){ var d=wk.days[i]; if(!runsOn(d).length) continue; var sd=addDaysISO(d,offset);
-    var src=await GET_ROSTER(sd); if(!src||!src.roster){ noSrc++; continue; }
+    var src=await GET_ROSTER(sd); if(!src||!src.roster){ noSrcDays.push(d); continue; }
     var b=buildCopy(src.roster,sd,d);
     var base=(tgt[i]&&tgt[i].roster)?(tgt[i].version||0):0;
     var v=await putRoster(d,{shifts:b.shifts,tray:b.tray,shared:b.shared,crews:b.crews,learn:src.roster.learn||[],learnVeh:src.roster.learnVeh||[]},base);
-    if(v!=null) done++;
+    if(v!=null) okDays.push(d); else failDays.push(d);
   }
   WEEKCACHE={}; var cb=$('#ckbox'); if(cb)cb.remove(); await renderWeek();
-  toast('Prepared '+done+' day'+(done!==1?'s':'')+' from '+label+(noSrc?(' · '+noSrc+' had no saved source'):'')+' — open amber/red days to adjust.');
+  var S=function(a){return a.map(function(x){return shortDay(x);}).join(', ');};
+  if(failDays.length){
+    showCopyBanner(true, '⚠ Week copy only partly saved. SAVED to the roster: '+(okDays.length?S(okDays):'none')+'. NOT saved (connection?): '+S(failDays)+'. Those days are shown as unsaved — run Copy last week again to finish them.');
+    toast('⚠ '+failDays.length+' day'+(failDays.length!==1?'s':'')+' did not save — see the banner.');
+  } else {
+    showCopyBanner(false, '✓ Saved '+okDays.length+' day'+(okDays.length!==1?'s':'')+' to the roster from '+label+(noSrcDays.length?(' · '+noSrcDays.length+' had no saved source'):'')+'. These are saved now (not a draft) — open amber/red days to adjust, then Save any further changes.');
+    toast('Saved '+okDays.length+' day'+(okDays.length!==1?'s':'')+' from '+label);
+  }
 }
 async function checkWeek(){
   var wkl=weeksList(), wk=wkl[CURWEEK]||wkl[0]; if(!wk) return;
@@ -1042,7 +1058,7 @@ async function copyLastWeek(offset,label){
   STATE={shifts:b.shifts,tray:b.tray,shared:b.shared,crews:b.crews}; DIRTY=true; STATE._fromSaved=false;
   CONF_RUN={}; CONF_VEH={}; (src.roster.learn||[]).forEach(function(e){if(e&&e.runKey&&e.who)CONF_RUN[e.runKey]=e.who;}); (src.roster.learnVeh||[]).forEach(function(e){if(e&&e.who&&e.veh)CONF_VEH[e.who]=e.veh;});
   buildSuggestions(); migrateShared(); render();
-  toast('Copied '+label+': '+b.carried+' run'+(b.carried!==1?'s':'')+' carried · '+b.tray.length+' unassigned');
+  toast('Copied '+label+' into an UNSAVED draft for '+shortDay(DATE)+' — '+b.carried+' run'+(b.carried!==1?'s':'')+' carried · '+b.tray.length+' unassigned. Press Save to keep it.');
 }
 function renderWorkload(){ var box=$('#workload'); if(!box||!STATE) return;
   var wl=workloadOf(STATE,DATE), names=Object.keys(wl).sort(function(a,b){return wl[b].hours-wl[a].hours;});
