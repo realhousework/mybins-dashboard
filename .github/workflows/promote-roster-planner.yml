@@ -1,0 +1,113 @@
+name: Promote roster planner to live (guarded)
+# The standard, SAFE way to deploy the roster planner. It promotes the APPROVED tested review file to
+# the live roster-planner.html, but ONLY if the regression guard passes first. A failed guard publishes
+# nothing. It touches ONLY roster-planner.html, so the dashboard / feeds / employee directory / myMowing
+# bots (which push other files directly to main) are never affected. No branch protection, no worker change.
+#
+# Conditions honoured:
+#  1. Promotes the EXACT approved version — you pin it by sha256 (required for a real promote).
+#  2. Guard runs BEFORE the live file changes; any failure => nothing is deployed.
+#  3. Commits ONLY roster-planner.html.
+#  4. Strips the two Deputy <script> tags so the served file has none (the worker injects exactly one).
+#  5. Concurrency group + rebase-retry loop => coexists with other workflows pushing to main.
+#  6. Records promoted + previous sha256 in the commit message and run summary; rollback = restore the
+#     previous roster-planner.html commit.
+#  7. inject_break proves it refuses a broken candidate; dry_run proves a valid candidate without
+#     changing the live planner.
+on:
+  workflow_dispatch:
+    inputs:
+      expected_review_sha256:
+        description: "sha256 of the APPROVED roster-planner-review.html (required for a real promote; leave empty in dry_run to print the current one)"
+        required: false
+        default: ""
+      dry_run:
+        description: "true = validate only, never change live. false = promote if the guard passes."
+        required: true
+        default: "true"
+      inject_break:
+        description: "TEST ONLY: corrupt the candidate to prove the guard refuses (never commits)."
+        required: false
+        default: "false"
+permissions:
+  contents: write
+concurrency:
+  group: roster-planner-promote
+  cancel-in-progress: false
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Pin approved version, build candidate (strip Deputy tags)
+        env:
+          WANT: ${{ github.event.inputs.expected_review_sha256 }}
+          DRY: ${{ github.event.inputs.dry_run }}
+          BRK: ${{ github.event.inputs.inject_break }}
+        run: |
+          set -e
+          node -e '
+            const fs=require("fs"), crypto=require("crypto");
+            const review=fs.readFileSync("roster-planner-review.html","utf8");
+            const sha=crypto.createHash("sha256").update(review).digest("hex");
+            const want=(process.env.WANT||"").trim();
+            const dry=(process.env.DRY||"true")==="true";
+            const brk=(process.env.BRK||"false")==="true";
+            console.log("current roster-planner-review.html sha256:", sha);
+            if (want) {
+              if (want !== sha) { console.error("ABORT: review file sha256 does not match the approved version.\n approved: "+want+"\n current:  "+sha); process.exit(3); }
+              console.log("pinned-version check OK (matches approved).");
+            } else {
+              if (!dry) { console.error("ABORT: expected_review_sha256 is required for a real promote."); process.exit(4); }
+              console.log("(dry_run, no pin) copy the sha above to pin a real promote.");
+            }
+            let cand = review
+              .split("<script src=\"/deputy/adapter-bins.js\"></script><script src=\"/deputy/panel.js\"></script>").join("")
+              .replace(/<script src="\/deputy\/adapter-bins\.js"><\/script>\s*/g,"")
+              .replace(/<script src="\/deputy\/panel\.js"><\/script>\s*/g,"");
+            if (brk) { cand = cand.replace("function wireDrag","function BROKENdrag"); console.log("TEST: injected a break into the candidate (expect the guard to fail)."); }
+            fs.writeFileSync("roster-planner.html.candidate", cand);
+          '
+
+      - name: Run regression guard against the candidate (BEFORE touching live)
+        run: |
+          set -e
+          cp roster-planner.html roster-planner.html.livebak
+          cp roster-planner.html.candidate roster-planner.html
+          node roster-guard.js          # exits 1 on any regression -> job fails here, nothing committed
+          echo "guard passed"
+          cp roster-planner.html.livebak roster-planner.html   # restore working tree; promote step decides committing
+
+      - name: Promote (commit ONLY roster-planner.html) unless dry_run / test / unchanged
+        env:
+          DRY: ${{ github.event.inputs.dry_run }}
+          BRK: ${{ github.event.inputs.inject_break }}
+        run: |
+          set -e
+          if [ "$BRK" = "true" ]; then echo "inject_break => TEST mode; never commits."; exit 0; fi
+          if [ "$DRY" = "true" ]; then echo "dry_run => validated only; live planner UNCHANGED."; exit 0; fi
+          if cmp -s roster-planner.html.candidate roster-planner.html; then echo "candidate is identical to current live => nothing to promote."; exit 0; fi
+          OLD=$(sha256sum roster-planner.html | cut -d' ' -f1)
+          cp roster-planner.html.candidate roster-planner.html
+          NEW=$(sha256sum roster-planner.html | cut -d' ' -f1)
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add roster-planner.html
+          git commit -m "roster: guarded promote to live (sha256 $NEW; prev $OLD) [skip ci]"
+          for i in 1 2 3 4 5; do
+            git pull --rebase origin main && git push && { echo "PROMOTED. prev=$OLD new=$NEW" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; }
+            echo "push race with another workflow, retrying ($i)"; sleep $((RANDOM % 5 + 3));
+          done
+          echo "ABORT: could not push after retries (did not change live)"; exit 5
+
+      - name: Clean up
+        if: always()
+        run: rm -f roster-planner.html.candidate roster-planner.html.livebak || true
