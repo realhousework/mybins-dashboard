@@ -90,16 +90,162 @@ label.fl{font-size:11px;color:#5b6b60;text-transform:uppercase;font-weight:700;l
 .assist .an{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
 .assist .ah{font-size:11px;color:#5b6b60;font-weight:700}
 @media(max-width:720px){.cols{grid-template-columns:1fr}}
+/* ---- Phase 1: week view / workload / checks ---- */
+.vbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0 6px}
+.vtab{border:1px solid #cfe0d5;background:#fff;color:#2e6b47;font-weight:800;font-size:13px;border-radius:999px;padding:7px 14px;cursor:pointer}
+.vtab.on{background:#2e8b57;border-color:#2e8b57;color:#fff}
+.vbar .sp{flex:1}
+.wkhd{display:flex;gap:8px;align-items:center;margin:4px 0 10px;flex-wrap:wrap}
+.wknav{border:1px solid #cfe0d5;background:#fff;border-radius:8px;width:30px;height:30px;cursor:pointer;font-weight:800;color:#2e6b47}
+.wktitle{font-weight:800;font-size:15px}
+.wkgrid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+@media(max-width:860px){.wkgrid{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:520px){.wkgrid{grid-template-columns:1fr}}
+.wkcard{border:1px solid #e3eae5;border-radius:12px;background:#fff;padding:10px;cursor:pointer;position:relative}
+.wkcard:hover{box-shadow:0 2px 10px rgba(0,0,0,.08)}
+.wkcard .dd{position:absolute;top:10px;right:10px;width:11px;height:11px;border-radius:50%}
+.dd.g{background:#2e8b57}.dd.a{background:#e8912e}.dd.r{background:#c0392b}.dd.n{background:#b9c3bc}
+.wkcard h4{margin:0 0 1px;font-size:14px}
+.wkcard .wd{font-size:11px;color:#8a938d;font-weight:700}
+.wkcard .st{display:inline-block;font-size:10px;font-weight:800;border-radius:999px;padding:2px 7px;margin:6px 0 2px}
+.st.conf{background:#e7f4ec;color:#1a7a43}.st.draft{background:#fff3cd;color:#8a6d1a}.st.off{background:#eef1ef;color:#8a938d}
+.wkcard ul{margin:4px 0 0;padding:0;list-style:none;font-size:12px;color:#55605a}
+.wkcard li{margin:1px 0}
+.wkcard li .b{font-weight:800;color:#1c241f}
+.wkcard .iss{margin-top:6px;font-size:11.5px;line-height:1.35}
+.wkcard .iss .ri{color:#c0392b;font-weight:700}.wkcard .iss .ai{color:#8a6d1a;font-weight:700}
+.wkwl{font-size:11.5px;color:#6b756e;margin-top:10px;line-height:1.5}
+/* Cleaner weekly day cards (glance first, detail on demand) */
+.wkgrid2{display:grid;grid-template-columns:repeat(5,1fr);gap:14px}
+@media(max-width:900px){.wkgrid2{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:520px){.wkgrid2{grid-template-columns:1fr}}
+.dcard{border:1px solid #e6ece8;border-radius:14px;background:#fff;padding:15px 15px 13px;cursor:pointer;position:relative;transition:box-shadow .15s,border-color .15s}
+.dcard:hover{box-shadow:0 3px 14px rgba(0,0,0,.09);border-color:#d7e2db}
+.dcard.off{background:#fafbfa;cursor:default}
+.dcard .top{display:flex;align-items:center;gap:10px}
+.dcard .dot{width:14px;height:14px;border-radius:50%;flex:none}
+.dcard .dot.g{background:#2e8b57}.dcard .dot.a{background:#e8912e}.dcard .dot.r{background:#c0392b}.dcard .dot.n{background:#cfd8d2}
+.dcard .wd{font-size:14.5px;font-weight:800;color:#1c241f;line-height:1.05}
+.dcard .dt{font-size:11px;color:#8a938d;font-weight:600;margin-top:1px}
+.dcard .sw{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.03em;padding:3px 9px;border-radius:999px;white-space:nowrap}
+.dcard .sw.g{background:#e7f4ec;color:#1a7a43}.dcard .sw.a{background:#fff3cd;color:#8a6d1a}.dcard .sw.r{background:#fdeae6;color:#b33520}.dcard .sw.n{background:#eef1ef;color:#8a938d}
+.dcard .mid{margin:14px 0 2px;color:#55605a;font-size:12.5px}
+.dcard .mid .num{font-size:19px;font-weight:800;color:#1c241f}
+.dcard .mid .sep{color:#c4cec7;margin:0 7px}
+.dcard .foot{margin-top:11px;min-height:20px}
+.dcard .pill{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:700;padding:3px 10px;border-radius:999px;border:1px solid transparent}
+.dcard .pill.warn{background:#fdeeea;color:#b33520;border-color:#f3cfc6;cursor:pointer}
+.dcard .pill.warn:hover{background:#fbe2db}
+.dcard .pill.ok{background:#eef6f0;color:#1a7a43}
+.dcard .pill.muted{background:#f0f3f1;color:#8a938d}
+.dcard .issbody{margin-top:10px;font-size:11.5px;line-height:1.55;border-top:1px dashed #e6ece8;padding-top:9px}
+.dcard .issbody div{margin:2px 0}
+.dcard .issbody .ri{color:#c0392b;font-weight:700}.dcard .issbody .ai{color:#8a6d1a;font-weight:700}
+.wkexp{margin-top:16px;border:1px solid #e6ece8;border-radius:12px;background:#fbfdfc}
+.wkexp summary{cursor:pointer;padding:11px 15px;font-weight:700;font-size:13px;color:#39433d;list-style:none;user-select:none}
+.wkexp summary::-webkit-details-marker{display:none}
+.wkexp summary:before{content:'▸';margin-right:9px;color:#8a938d;font-size:11px}
+.wkexp[open] summary:before{content:'▾'}
+.wkexp .xbody{padding:2px 15px 13px;font-size:12.5px;color:#55605a;line-height:1.8}
+.wkexp .xbody .pn{font-weight:700;color:#1c241f}
+.wl{border:1px solid #e3eae5;border-radius:12px;background:#fff;padding:10px 12px;margin:8px 0}
+.wl h3{margin:0 0 6px;font-size:12px;color:#8a938d;font-weight:700}
+.wlrow{display:grid;grid-template-columns:1.3fr .9fr .9fr .7fr auto;gap:6px;align-items:center;font-size:12.5px;padding:5px 0;border-top:1px solid #f0f3f1}
+.wlrow .nm{font-weight:800}
+.wlrow .mt{color:#5b6b60}
+.wlrow .tag{font-size:10px;font-weight:800;border-radius:999px;padding:2px 8px;text-align:center}
+.tag.over{background:#fdecea;color:#c0392b}.tag.full{background:#fff3cd;color:#8a6d1a}.tag.ok{background:#e7f4ec;color:#1a7a43}.tag.light{background:#eef4ff;color:#2f6fb3}
+.ck{border:1px solid #e3d6a8;border-radius:12px;background:#fffdf5;padding:12px;margin:0 0 12px}
+.ck h3{margin:0 0 8px;font-size:14px}
+.ckday{margin:7px 0}.ckday b{font-size:13px}
+.ck .ok{color:#1a7a43;font-weight:700}
+.ck ul{margin:4px 0 0;padding-left:18px;font-size:12.5px}
+.ck li.r{color:#c0392b}.ck li.a{color:#8a6d1a}
+.ck .jump{color:#2e6b47;cursor:pointer;text-decoration:underline;font-weight:700}
+.wkready{border-radius:10px;padding:8px 12px;margin:2px 0 10px;font-size:13px;font-weight:700}
+.wkready.g{background:#e7f4ec;color:#1a7a43;border:1px solid #cdebd9}
+.wkready.a{background:#fff6e5;color:#8a6d1a;border:1px solid #f0e2c4}
+.wkready.r{background:#fdecea;color:#b4452b;border:1px solid #f3c9c1}
+.wkready.n{background:#eef1ef;color:#8a938d}
+/* Phase 2 — A: times + fit, B: drag reorder */
+.timebar{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:6px 0 2px;padding:6px 8px;background:#f6f9f7;border:1px solid #e3eae5;border-radius:9px}
+.timebar .tlab{font-size:13px}
+.timebar .tin{font:inherit;font-size:13px;font-weight:700;color:#1c241f;border:1px solid #cdd8d1;border-radius:7px;padding:3px 6px;background:#fff}
+.timebar .tsep{font-size:12px;color:#8a988f;font-weight:700}
+.tsrc{font-size:10.5px;font-weight:800;padding:2px 7px;border-radius:999px;letter-spacing:.2px}
+.tsrc.def{background:#eef1ef;color:#7a857d}
+.tsrc.mow{background:#eaf3ff;color:#2f6fb3}
+.tsrc.wes{background:#e9f6ee;color:#1a7a43}
+.timebar .fit{flex:1 1 100%;font-size:12px;font-weight:700;margin-top:2px}
+.timebar .fit.ok{color:#1a7a43}
+.timebar .fit.full{color:#8a6d1a}
+.timebar .fit.over{color:#c0392b}
+.runs .job{position:relative}
+.runs .job .dgrip{cursor:grab;color:#b4c0b8;font-size:12px;margin-right:4px;user-select:none;touch-action:none}
+.runs .job[draggable=true]{cursor:grab}
+.runs .job.dragging{opacity:.45}
+.runs .job.dover{box-shadow:inset 0 2px 0 #2e8b57;background:#eef7f1}
+.card.dover{outline:2px dashed #2e8b57;outline-offset:2px}
+
+/* Phase 3 — virtual zoning */
+.zstreets{font-size:11px;color:#5b6b60;margin:3px 0 0 20px;line-height:1.3}
+.zstreets.zuz{color:#c0392b;font-weight:700}
+.zmodal-bg{position:fixed;inset:0;background:rgba(20,30,24,.45);z-index:998}
+.zmodal{position:fixed;z-index:999;left:50%;top:50%;transform:translate(-50%,-50%);width:min(900px,94vw);max-height:88vh;overflow:auto;background:#fff;border-radius:14px;box-shadow:0 18px 60px rgba(0,0,0,.3);padding:16px 18px}
+.zmodal .zhd{font-size:14px;color:#1c241f;line-height:1.4;padding-right:28px;position:relative;border-bottom:1px solid #eef2ef;padding-bottom:10px;margin-bottom:10px}
+.zmodal .zx{position:absolute;top:-2px;right:0;border:none;background:none;font-size:18px;cursor:pointer;color:#8a988f}
+.ztoggle{display:flex;align-items:center;gap:8px;font-weight:700;font-size:13.5px;margin:4px 0 10px}
+.zsum{font-size:13px;color:#33413a;background:#f6f9f7;border:1px solid #e3eae5;border-radius:9px;padding:8px 10px;margin-bottom:8px}
+.zsum .zwarn{color:#c0392b}
+.zwarnline{font-size:12.5px;color:#b4452b;background:#fdece7;border:1px solid #f4cdbf;border-radius:8px;padding:7px 10px;margin-bottom:10px}
+.zcols{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+@media(max-width:640px){.zcols{grid-template-columns:1fr}}
+.zcol{border:1px solid #e9eeeb;border-radius:10px;padding:8px;background:#fcfdfc}
+.zcol h5{margin:2px 0 6px;font-size:12px;color:#55605a;text-transform:uppercase;letter-spacing:.3px}
+.zrow{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:3px 2px;border-top:1px solid #f1f5f2}
+.zst{font-size:12px;color:#1c241f}.zst b{color:#8a988f;font-weight:600}
+.zbtns{display:flex;gap:3px}
+.zb{border:1px solid #cdd8d1;background:#fff;color:#55605a;font:inherit;font-size:11px;font-weight:700;border-radius:6px;padding:2px 7px;cursor:pointer}
+.zb.on{background:#2e8b57;border-color:#2e8b57;color:#fff}
+.zempty{font-size:12px;color:#aab4ad;padding:4px}
+.zfoot{display:flex;align-items:center;gap:10px;justify-content:flex-end;margin-top:12px;border-top:1px solid #eef2ef;padding-top:10px}
+.zfoot #zmsg{margin-right:auto;font-size:12.5px;color:#1a7a43;font-weight:700}
+
+.zdraft{display:inline-block;background:#fff3cd;color:#8a6d1a;border:1px solid #f0e2c4;border-radius:999px;padding:1px 7px;font-size:10px;font-weight:800;letter-spacing:.3px;vertical-align:middle}
+.zconf{display:inline-block;background:#e9f6ee;color:#1a7a43;border:1px solid #cde9d7;border-radius:999px;padding:1px 7px;font-size:10px;font-weight:800}
+.zbanner{background:#fff8e8;border:1px solid #f0e2c4;border-radius:10px;padding:8px 12px;margin:6px 0;font-size:13px;color:#6b5a1a;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.zbanner .btn{margin-left:auto}
+.zbal{margin:2px 0 10px}
+.zbalbar{display:flex;height:10px;border-radius:999px;overflow:hidden;border:1px solid #e3eae5}
+.zbalbar .zb1{background:#2e8b57}.zbalbar .zb2{background:#2f6fb3}
+.zbaltxt{font-size:12px;color:#55605a;margin-top:5px;line-height:1.4}
+.zbaltxt .zwarn{color:#c0392b;font-weight:700}
+.zb.z1.on{background:#2e8b57;border-color:#2e8b57}.zb.z2.on{background:#2f6fb3;border-color:#2f6fb3}
+
+.draftbar{background:#eef6ff;border:1px solid #bcd9f5;color:#13385c;border-radius:10px;padding:10px 12px;margin:10px 0;font-size:13px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.draftbar.warn{background:#fff4e5;border-color:#f3d19e;color:#7a4b00}
+.draftbar .warnmsg{color:#a3341a;font-weight:600}
+.pendingbar{background:#fff8e6;border:1px solid #f0e2b8;color:#6b5312;border-radius:10px;padding:9px 12px;margin:8px 0;font-size:13px;display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+.pendingbar .pchip{background:#fff;border:1px solid #e3d08a;color:#6b5312;border-radius:999px;padding:3px 10px;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+.pendingbar .sub{color:#8a7b45}
+.wkdot-draft{display:inline-block;width:8px;height:8px;border-radius:50%;background:#e0a800;margin-left:6px;vertical-align:middle}
+#envchip:empty{display:none}
+#envchip{font-size:11px;font-weight:800;background:#fff3cd;color:#8a6d1a;border:1px solid #f0e2c4;border-radius:999px;padding:3px 9px;vertical-align:middle}
+.copybanner{background:#e7f4ec;border:1px solid #cfe9d9;color:#1a5a34;border-radius:10px;padding:9px 12px;margin:8px 0;font-size:13px}
+.copybanner.err{background:#fde8e4;border-color:#f3c9bf;color:#8a2f1a}
 </style></head>
 <body><div class="wrap">
   <header>
     <div class="hgrp">
       <a class="homebtn" id="opsHub" href="https://realhousework.github.io/mybins-dashboard/home.html">‹ Operations Hub</a>
-      <div class="logo">my<b>Bins</b> Roster Planner</div>
+      <div class="logo">my<b>Bins</b> Roster Planner <span id="envchip"></span></div>
     </div>
     <div class="asof" id="asof">loading…</div>
   </header>
   <div id="feedwarn"></div>
+<div id="viewbar" class="vbar"><button class="vtab on" id="tabWeek">📅 Week</button><button class="vtab" id="tabDay">📋 Day</button><span class="sp"></span><button class="btn ghost sm" id="checkWeek">✓ Check the week</button></div>
+<div id="weekview"></div>
+<div id="dayview" style="display:none">
   <div class="sub">Open a day — the roster Wes normally builds is already suggested from history. Adjust for anything unusual, then save.</div>
 
   <div class="ctl">
@@ -107,13 +253,15 @@ label.fl{font-size:11px;color:#5b6b60;text-transform:uppercase;font-weight:700;l
     <div><span class="dow" id="dow"></span> <span class="rotbadge" id="rot"></span></div>
     <div class="spacer"></div>
     <button class="btn ghost sm" id="reset">Reset to suggested</button>
-    <button class="btn" id="save">Save plan</button>
+    <button class="btn ghost sm" id="copyweek" title="Copies last week into THIS day as an unsaved draft — press Save to keep it">Copy last week (draft)</button><button class="btn ghost sm" id="copyfort" title="Same fortnightly rotation (14 days ago)">Same fortnight</button><button class="btn" id="save">Save plan</button>
     <span class="saved" id="saved"></span>
   </div>
   <div class="summary" id="summary"></div>
+  <div id="workload"></div>
   <div id="mowing"></div>
   <div id="exc"></div>
   <div id="main"><div class="loading">Loading roster…</div></div>
+  </div>
   <div class="toast" id="toast"></div>
 </div>
 <script>
@@ -299,8 +447,8 @@ async function boot(){
   dp.max=(feedMax>planMax)?feedMax:planMax;
   dp.onchange=function(){ DATE=dp.value; loadDay(); };
   $('#save').onclick=function(){ doSave(); };
-  $('#reset').onclick=async function(){ if(DIRTY && !confirm('Clear your changes and reset to the suggested roster?\n\nAnything you have moved or reassigned will be lost.')) return; STATE=suggested(); STATE.shifts=STATE.shifts||[]; STATE.tray=STATE.tray||[]; STATE.shared=STATE.shared||{}; CONF_RUN={}; CONF_VEH={}; buildSuggestions(); try{ await applyLearning(); }catch(e){} DIRTY=false; CONFLICT=null; render(); toast('Reset to the suggested roster'); };
-  loadDay();
+  $('#reset').onclick=async function(){ if(DIRTY && !confirm('Clear your changes and reset to the suggested roster?\n\nAnything you have moved or reassigned will be lost.')) return; STATE=suggested(); STATE.shifts=STATE.shifts||[]; STATE.tray=STATE.tray||[]; STATE.shared=STATE.shared||{}; CONF_RUN={}; CONF_VEH={}; buildSuggestions(); try{ await applyLearning(); }catch(e){} DIRTY=false; CONFLICT=null; try{clearDraft();}catch(e){} render(); toast('Reset to the suggested roster'); };
+  initViews();
 }
 
 function tmplKey(){return DOW+'|'+ROT;}
@@ -375,7 +523,7 @@ async function loadDay(){
   renderFeedWarn();
   // try load saved plan for this exact date
   STATE=null; VERSION=0; var fromSaved=false;
-  try{ var r=await fetch('/api/roster/'+DATE,{cache:'no-store'}); if(r.ok){ var j=await r.json(); if(j.roster){ STATE=j.roster; VERSION=j.version||0; fromSaved=true; } } }catch(e){}
+  try{ var g=await GET_ROSTER(DATE); if(g&&g.roster){ STATE=g.roster; VERSION=(g._fromLive?0:(g.version||0)); fromSaved=true; } }catch(e){}
   if(!STATE){ STATE=suggested(); }
   else { reconcile(); } // preserve Wes's allocations, surface new/removed Zenkit work
   STATE.shifts=STATE.shifts||[]; STATE.tray=STATE.tray||[]; STATE.shared=STATE.shared||{};
@@ -409,7 +557,7 @@ async function applyLearning(){
   // or re-editing the SAME day never inflates the count; only the same choice on SEPARATE weeks adds up.
   var dates=[14,28,42,56].map(function(n){return addDaysISO(DATE,-n);});
   var results=await Promise.all(dates.map(function(pd){
-    return fetch('/api/roster/'+pd,{cache:'no-store'}).then(function(r){return r.ok?r.json():null;}).catch(function(){return null;});
+    return GET_ROSTER(pd);
   }));
   var own={};    // runKey -> who -> #distinct dates   (run OWNERSHIP)
   var vpref={};  // who   -> veh -> #distinct dates   (vehicle PREFERENCE, learned independently)
@@ -689,14 +837,472 @@ async function doSave(forceBase){
     STATE.learn=buildLearn();        // run-ownership confirmations
     STATE.learnVeh=buildLearnVeh();  // vehicle-preference confirmations (independent)
     var base=(forceBase!=null)?forceBase:VERSION;
-    var r=await fetch('/api/roster/'+DATE,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({roster:STATE,baseVersion:base})});
+    var r=await fetch(SAVE_API+DATE,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({roster:STATE,baseVersion:base})});
     var j=await r.json();
-    if(j.ok){VERSION=j.version;DIRTY=false;CONFLICT=null;$('#saved').textContent='✓ Saved v'+VERSION;setTimeout(function(){$('#saved').textContent='';},2500);toast('Saved '+DATE);render();}
+    if(j.ok){VERSION=j.version;DIRTY=false;CONFLICT=null;try{clearDraft();}catch(e){}$('#saved').textContent='✓ Saved v'+VERSION;setTimeout(function(){$('#saved').textContent='';},2500);toast('Saved '+DATE);render();}
     else if(j.error==='conflict'){ CONFLICT=j.currentVersion; render(); toast('A newer version exists — your changes are kept; choose below.'); }
     else toast('Save failed: '+(j.error||'error'));
   }catch(e){toast('Save failed — check your connection');}
   SAVING=false;$('#save').disabled=false;
 }
+var IS_PREVIEW = /review|staging|preview/i.test(location.pathname);
+var SAVE_API = IS_PREVIEW ? '/api/roster-review/' : '/api/roster/';
+/* ===================== PHASE 1: WEEK VIEW / CHECK / COPY / WORKLOAD ===================== */
+var CURWEEK=0, WEEKCACHE={};
+var NSW_HOL={'2026-12-25':'Christmas Day','2026-12-26':'Boxing Day','2026-12-28':'Boxing Day (obs)','2027-01-01':"New Year's Day",'2027-01-26':'Australia Day'};
+var REVIEW_API=SAVE_API;
+// Reads try the isolated REVIEW store first (test saves win), then fall back to the LIVE store (real
+// confirmed history) so learning and copy use real rosters. WRITES only ever go to REVIEW.
+async function GET_ROSTER(date){
+  if(IS_PREVIEW){ try{ var r=await fetch(REVIEW_API+date,{cache:'no-store'}); if(r.ok){ var j=await r.json(); if(j&&j.roster) return j; } }catch(e){} }
+  try{ var r2=await fetch('/api/roster/'+date,{cache:'no-store'}); if(r2.ok){ var j2=await r2.json(); if(j2&&j2.roster){ if(IS_PREVIEW) j2._fromLive=true; return j2; } } }catch(e){}
+  return null;
+}
+async function putRoster(date,roster,base){ try{ var r=await fetch(REVIEW_API+date,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({roster:roster,baseVersion:base||0})}); var j=await r.json(); return j&&j.ok?j.version:null; }catch(e){return null;} }
+function calF(){ return (FEED.capacity&&FEED.capacity.calFactor)||0.5; }
+function runsOn(date){ return (FEED.byDate&&FEED.byDate[date])||[]; }
+function tmplKeyOf(date){ return dowName(date)+'|'+rotationOf(date); }
+function runByIdOn(date,id){ return runsOn(date).find(function(r){return r.id===id;}); }
+function suggSetOn(date){ var t=(FEED.template&&FEED.template[tmplKeyOf(date)])||{}; var s={}; (t.suggestions||[]).forEach(function(x){ if(x&&x.runId&&x.who) s[x.runId]=x.who; }); return s; }
+function suggestedOn(date){
+  var t=(FEED.template&&FEED.template[tmplKeyOf(date)])||{shifts:[]};
+  var due=runsOn(date), used={};
+  var shifts=(t.shifts||[]).map(function(s){ var rs=[]; (s.runIds||[]).forEach(function(id){ if(runByIdOn(date,id)){ rs.push(id); used[id]=1; } }); return {veh:s.veh,who:s.who,runs:rs}; });
+  var tray=due.filter(function(r){return !used[r.id];}).map(function(r){return r.id;});
+  return {shifts:shifts,tray:tray,shared:{}};
+}
+// Preallocate the SAME way the day view does: for runs Wes has confirmed on this weekday+rotation across
+// 3+ separate past weeks, seat them automatically; 2x become suggestions. Only confirmed rosters count.
+async function applyLearnOn(date,state,suggSet){
+  var dates=[14,28,42,56].map(function(n){return addDaysISO(date,-n);});
+  var res=await Promise.all(dates.map(function(pd){return GET_ROSTER(pd);}));
+  var own={},vpref={};
+  res.forEach(function(j){ if(!j||!j.roster)return; var rs=j.roster;
+    if(Array.isArray(rs.learn)){ var s1={}; rs.learn.forEach(function(e){ if(!e||!e.runKey||!e.who)return; var k=e.runKey+'|'+e.who; if(s1[k])return; s1[k]=1; (own[e.runKey]=own[e.runKey]||{}); own[e.runKey][e.who]=(own[e.runKey][e.who]||0)+1; }); }
+    if(Array.isArray(rs.learnVeh)){ var s2={}; rs.learnVeh.forEach(function(e){ if(!e||!e.who||!e.veh)return; var k=e.who+'|'+e.veh; if(s2[k])return; s2[k]=1; (vpref[e.who]=vpref[e.who]||{}); vpref[e.who][e.veh]=(vpref[e.who][e.veh]||0)+1; }); }
+  });
+  function topVeh(w){ var m=vpref[w]; if(!m)return ''; return Object.keys(m).sort(function(a,b){return m[b]-m[a];})[0]; }
+  var due=runsOn(date);
+  (state.tray||[]).slice().forEach(function(id){
+    var r=due.find(function(x){return x.id===id;}); if(!r||!r.runKey)return;
+    var whoC=own[r.runKey]; if(!whoC)return;
+    var best=Object.keys(whoC).sort(function(a,b){return whoC[b]-whoC[a];})[0]; var n=whoC[best]; var veh=topVeh(best);
+    if(n>=3){ var si=-1; (state.shifts||[]).forEach(function(s,i){ if(s.who===best) si=i; }); if(si<0){ state.shifts.push({who:best,veh:veh||'',runs:[id]}); } else { if(veh&&!state.shifts[si].veh) state.shifts[si].veh=veh; state.shifts[si].runs.push(id); } var ti=state.tray.indexOf(id); if(ti>=0) state.tray.splice(ti,1); }
+    else if(n>=2){ if(suggSet) suggSet[id]=best; }
+  });
+}
+async function prepareDay(date){ var st=suggestedOn(date); st.tray=st.tray||[]; st.shared={}; var sg={}; try{ await applyLearnOn(date,st,sg); }catch(e){} return {state:st,sugg:sg}; }
+function isMoved(r){ return r.type==='IN'||r.type==='OUT'; }
+function isClean(r){ return r.type==='CLEAN'; }
+function runPeople(state,id){ var out=[]; (state.shifts||[]).forEach(function(s){ if((s.runs||[]).indexOf(id)>=0 && s.who && out.indexOf(s.who)<0) out.push(s.who); }); ((state.shared||{})[id]||[]).forEach(function(h){ if(h.emp && out.indexOf(h.emp)<0) out.push(h.emp); }); return out; }
+function workloadOf(state,date){ var out={}, cf=calF();
+  function row(e){ return out[e]=out[e]||{moved:0,cleaned:0,bins:0,hours:0,runs:0}; }
+  (state.shifts||[]).forEach(function(s){ if(!s.who) return; var o=row(s.who);
+    (s.runs||[]).forEach(function(id){ var r=runByIdOn(date,id); if(!r) return; o.runs++;
+      var share=Math.max(1,runPeople(state,id).length);
+      o.moved+=isMoved(r)?(r.bins||0):0; o.cleaned+=isClean(r)?(r.bins||0):0; o.bins+=(r.bins||0);
+      o.hours+=((r.ph||0)*cf)/share; }); });
+  var m=state.shared||{}; Object.keys(m).forEach(function(id){ var r=runByIdOn(date,id); if(!r) return; var share=Math.max(1,runPeople(state,id).length);
+    (m[id]||[]).forEach(function(h){ if(!h.emp) return; var lead=false; (state.shifts||[]).forEach(function(s){ if(s.who===h.emp && (s.runs||[]).indexOf(id)>=0) lead=true; }); if(lead) return; var o=row(h.emp); o.runs++; o.hours+=((r.ph||0)*cf)/share; var part=Math.round((r.bins||0)/share); o.bins+=part; if(isMoved(r)) o.moved+=part; else if(isClean(r)) o.cleaned+=part; }); });
+  return out;
+}
+function hoursTag(h){ if(h>8.8) return {c:'over',t:'over'}; if(h>=7.2) return {c:'full',t:'full'}; if(h<4.3) return {c:'light',t:'light'}; return {c:'ok',t:'ok'}; }
+// Returns {red:[],amber:[],un:n,sugg:n} issues for a state on a date.
+function issuesOf(state,date,suggSet){ var red=[],amber=[], due=runsOn(date); if(!due.length) return {red:red,amber:amber,un:0,sugg:0};
+  var placed={}; (state.shifts||[]).forEach(function(s){(s.runs||[]).forEach(function(id){placed[id]=(placed[id]||0)+1;});});
+  var tmplS=suggSetOn(date); var un=[], sg=[];
+  due.forEach(function(r){ if(placed[r.id]) return; if((suggSet&&suggSet[r.id])||tmplS[r.id]) sg.push(r); else un.push(r); });
+  if(un.length) red.push(un.length+' job'+(un.length>1?'s':'')+' not allocated, no usual person ('+un.slice(0,3).map(function(r){return r.short||r.name;}).join(', ')+(un.length>3?'…':'')+')');
+  if(sg.length) amber.push(sg.length+' suggested job'+(sg.length>1?'s':'')+' not yet accepted — open the day to accept or assign');
+  var dup=Object.keys(placed).filter(function(id){return placed[id]>1;});
+  if(dup.length) red.push(dup.length+' job'+(dup.length>1?'s':'')+' given to more than one person');
+  var whoC={}; (state.shifts||[]).forEach(function(s){ if(s.who) whoC[s.who]=(whoC[s.who]||0)+1; });
+  Object.keys(whoC).forEach(function(w){ if(whoC[w]>1) amber.push(first(w)+' is on '+whoC[w]+' separate cards — check that is intended'); });
+  var veh={}; (state.shifts||[]).forEach(function(s){ if(s.veh&&s.who) (veh[s.veh]=veh[s.veh]||{})[s.who]=1; });
+  var sh=state.shared||{}; Object.keys(sh).forEach(function(id){ (sh[id]||[]).forEach(function(h){ if(h.veh&&h.emp) (veh[h.veh]=veh[h.veh]||{})[h.emp]=1; }); });
+  Object.keys(veh).forEach(function(v){ var n=Object.keys(veh[v]).length; if(n>2) red.push(v+' has '+n+' people — max 2 per vehicle'); });
+  var wl=workloadOf(state,date); var over=Object.keys(wl).filter(function(e){return wl[e].hours>9.5;}).sort(function(a,b){return wl[b].hours-wl[a].hours;}).slice(0,3);
+  over.forEach(function(e){ amber.push(first(e)+' ~'+wl[e].hours.toFixed(1)+'h estimated (excl. driving) — likely too much, spread some work'); });
+  due.forEach(function(r){ if(r.type!=='CLEAN'||!r.clean) return; var c=r.clean; var unusual=(c.onceoff||0)+(c.catchup||0); if(unusual>=15) amber.push((r.short||r.name)+': '+unusual+' once-off/catch-up cleans — may need help'); });
+  return {red:red,amber:amber,un:un.length,sugg:sg.length};
+}
+// green ONLY when every due run is allocated AND no issues of any kind.
+function dayStatus(date,state,suggSet){ var due=runsOn(date); if(!due.length) return 'n'; var iss=issuesOf(state,date,suggSet); if(iss.red.length) return 'r'; if(iss.amber.length) return 'a'; return 'g'; }
+function weeksList(){ var ds=(FEED.weekDates||[]).slice(), mons={}; ds.forEach(function(d){ mons[mondayOf(d)]=1; }); return Object.keys(mons).sort().map(function(mon){ var days=[]; for(var i=0;i<5;i++) days.push(addDaysISO(mon,i)); return {mon:mon,days:days}; }); }
+async function fetchDayState(date){ if(WEEKCACHE[date]) return WEEKCACHE[date];
+  var g=await GET_ROSTER(date);
+  if(g&&g.roster){ var st=g.roster; st.shifts=st.shifts||[]; st.shared=st.shared||{}; return WEEKCACHE[date]={state:st,saved:!g._fromLive,fromLive:!!g._fromLive,version:g.version||0,sugg:{}}; }
+  var p=await prepareDay(date); return WEEKCACHE[date]={state:p.state,saved:false,fromLive:false,version:0,sugg:p.sugg};
+}
+async function renderWeek(){
+  var wl=weeksList(); if(!wl.length){ $('#weekview').innerHTML='<div class="loading">No feed dates.</div>'; return; }
+  if(CURWEEK>=wl.length) CURWEEK=wl.length-1; if(CURWEEK<0) CURWEEK=0;
+  var wk=wl[CURWEEK];
+  $('#weekview').innerHTML=weekBarHtml(wk)+'<div class="loading">Preparing the week…</div>';
+  wireWeekBar();
+  var recs=await Promise.all(wk.days.map(function(d){return fetchDayState(d);}));
+  var cards='', wkTotals={}, nG=0,nA=0,nR=0,nWork=0;
+  wk.days.forEach(function(d,i){
+    var rec=recs[i], due=runsOn(d), st=rec.state;
+    var allocated=0, placedW={}; (st.shifts||[]).forEach(function(s){(s.runs||[]).forEach(function(id){allocated++;placedW[id]=1;});});
+    var tmplS=suggSetOn(d), suggN=0, un=0;
+    due.forEach(function(r){ if(placedW[r.id]) return; if((rec.sugg&&rec.sugg[r.id])||tmplS[r.id]) suggN++; else un++; });
+    var status=due.length?dayStatus(d,st,rec.sugg):'n', hol=NSW_HOL[d];
+    if(due.length){ nWork++; if(status==='g')nG++; else if(status==='a')nA++; else nR++; }
+    var w1=workloadOf(st,d); var dayH=0; Object.keys(w1).forEach(function(e){ var a=wkTotals[e]=wkTotals[e]||{hours:0}; a.hours+=w1[e].hours; dayH+=w1[e].hours; });
+    var iss=due.length?issuesOf(st,d,rec.sugg):{red:[],amber:[]};
+    var staffN=(st.shifts||[]).length, nIss=iss.red.length+iss.amber.length;
+    var sword,scls;
+    if(!due.length){ sword='Non-working'; scls='n'; }
+    else if(status==='g'){ sword=rec.saved?'Ready · saved':'Ready'; scls='g'; }
+    else if(status==='r'){ sword='Missing work'; scls='r'; }
+    else { sword=rec.saved?'Needs work':'Draft'; scls='a'; }
+    var footHtml;
+    if(!due.length) footHtml='<span class="pill muted">'+esc(hol||'No runs due')+'</span>';
+    else if(nIss) footHtml='<span class="pill warn" data-iss="'+d+'">⚠ '+nIss+(nIss>1?' to check':' to check')+'</span>'+(un?(' <span class="pill muted">'+un+' unassigned</span>'):'');
+    else footHtml='<span class="pill ok">✓ ready</span>';
+    var issBody=(due.length&&nIss)?('<div class="issbody" id="iss_'+d+'" hidden>'+iss.red.map(function(x){return '<div class="ri">• '+esc(x)+'</div>';}).join('')+iss.amber.map(function(x){return '<div class="ai">• '+esc(x)+'</div>';}).join('')+'<div style="margin-top:6px;color:#6b756e">Tap the card to open this day →</div></div>'):'';
+    cards+='<div class="dcard'+(due.length?'':' off')+'" data-day="'+d+'">'+
+      '<div class="top"><span class="dot '+status+'"></span><div><div class="wd">'+esc(dowName(d))+'</div><div class="dt">'+esc(shortDay(d))+'</div></div><span style="flex:1"></span><span class="sw '+scls+'">'+esc(sword)+'</span></div>'+
+      (due.length?('<div class="mid"><span class="num">'+staffN+'</span> staff<span class="sep">·</span><span class="num">~'+dayH.toFixed(0)+'h</span> work<span class="sep">·</span><span class="num">'+due.length+'</span> runs</div>'):'<div class="mid" style="color:#9aa39d">—</div>')+
+      '<div class="foot">'+footHtml+'</div>'+issBody+'</div>';
+  });
+  var banner;
+  if(nWork===0) banner='<div class="wkready n">No working days in this week.</div>';
+  else if(nG===nWork) banner='<div class="wkready g">✓ Week ready — all '+nWork+' days allocated and checks passed. Review &amp; save.</div>';
+  else banner='<div class="wkready '+(nR?'r':'a')+'">'+nG+' ready · '+nA+' need attention'+(nR?(' · '+nR+' missing work'):'')+'. Open the amber/red days to finish.</div>';
+  var names=Object.keys(wkTotals).sort(function(a,b){return wkTotals[b].hours-wkTotals[a].hours;});
+  var roll=names.length?('<details class="wkexp"><summary>Week load per person (estimated, incl. driving)</summary><div class="xbody">'+names.map(function(n){return '<span class="pn">'+esc(first(n))+'</span> ~'+wkTotals[n].hours.toFixed(0)+'h';}).join(' &nbsp;·&nbsp; ')+'</div></details>'):'';
+  $('#weekview').innerHTML=weekBarHtml(wk)+banner+'<div class="wkgrid2">'+cards+'</div>'+roll;
+  wireWeekBar();
+  Array.prototype.forEach.call(document.querySelectorAll('.dcard'),function(c){ c.onclick=function(){ if(c.classList.contains('off')) return; showDay(c.dataset.day); }; });
+  Array.prototype.forEach.call(document.querySelectorAll('.pill.warn'),function(p){ p.onclick=function(e){ e.stopPropagation(); var b=document.getElementById('iss_'+p.dataset.iss); if(b) b.hidden=!b.hidden; }; });
+}
+function weekBarHtml(wk){ var rot=rotationOf(wk.mon)==='W1'?'Week 1':'Week 2';
+  return '<div class="wkhd"><button class="wknav" id="wprev">‹</button><div class="wktitle">'+esc(shortDay(wk.mon))+' – '+esc(shortDay(wk.days[4]))+' · '+rot+'</div><button class="wknav" id="wnext">›</button>'+
+    '<span style="flex:1"></span>'+
+    '<button class="btn ghost sm" id="cpWeek7" title="Copies last week into this week and SAVES all 5 days to the roster immediately">⧉ Copy last week (saves)</button>'+
+    '<button class="btn ghost sm" id="cpWeek14" title="Same fortnightly rotation — matches recurring cleans better">⧉ Same fortnight</button></div>';
+}
+function wireWeekBar(){
+  var wp=$('#wprev'),wn=$('#wnext'); if(wp)wp.onclick=function(){ if(CURWEEK>0){CURWEEK--;renderWeek();} }; if(wn)wn.onclick=function(){ if(CURWEEK<weeksList().length-1){CURWEEK++;renderWeek();} };
+  var c7=$('#cpWeek7'); if(c7)c7.onclick=function(){ copyWeek(-7,'last week'); };
+  var c14=$('#cpWeek14'); if(c14)c14.onclick=function(){ copyWeek(-14,'the same fortnight (14 days ago)'); };
+}
+function buildCopy(srcRoster,srcDate,targetDate){
+  var due=runsOn(targetDate), dueById={}, dueByKey={}; due.forEach(function(x){ dueById[x.id]=x; if(x.runKey)(dueByKey[x.runKey]=dueByKey[x.runKey]||[]).push(x.id); });
+  var usedT={};
+  function mapRun(id){ if(dueById[id]&&!usedT[id]){usedT[id]=1;return id;} var sr=runByIdOn(srcDate,id); if(sr&&sr.runKey){ var list=dueByKey[sr.runKey]||[]; for(var k=0;k<list.length;k++){ if(!usedT[list[k]]){usedT[list[k]]=1;return list[k];} } } return null; }
+  var carried=0;
+  var shifts=(srcRoster.shifts||[]).map(function(s){ var rs=[]; (s.runs||[]).forEach(function(id){ var t=mapRun(id); if(t){rs.push(t);carried++;} }); return {who:s.who,veh:s.veh,runs:rs}; });
+  var placed={}; shifts.forEach(function(s){s.runs.forEach(function(id){placed[id]=1;});});
+  var tray=due.filter(function(x){return !placed[x.id];}).map(function(x){return x.id;});
+  var shared={}; var sm=srcRoster.shared||{}; Object.keys(sm).forEach(function(id){ if(dueById[id]&&placed[id]) shared[id]=sm[id]; });
+  return {shifts:shifts,tray:tray,shared:shared,crews:srcRoster.crews||{},carried:carried};
+}
+function showCopyBanner(isErr, msg){
+  var host=document.getElementById('weekview')||document.body;
+  var b=document.getElementById('copybanner'); if(!b){ b=document.createElement('div'); b.id='copybanner'; host.insertBefore(b, host.firstChild); }
+  b.className='copybanner'+(isErr?' err':'');
+  b.innerHTML=esc(msg)+' <button class="btn ghost sm" id="copyBanX">Dismiss</button>';
+  var x=document.getElementById('copyBanX'); if(x) x.onclick=function(){ b.remove(); };
+}
+async function copyWeek(offset,label){
+  var wk=weeksList()[CURWEEK]; if(!wk) return;
+  var tgt=await Promise.all(wk.days.map(function(d){ return fetch(REVIEW_API+d,{cache:'no-store'}).then(function(r){return r.ok?r.json():null;}).catch(function(){return null;}); }));
+  var savedT=wk.days.filter(function(d,i){ return tgt[i]&&tgt[i].roster; });
+  if(savedT.length && !confirm('This will replace your saved plans for '+savedT.map(function(d){return shortDay(d);}).join(', ')+' with '+label+", applied to this week's actual Zenkit jobs.\n\nContinue?")) return;
+  var ex=$('#ckbox'); if(ex)ex.remove();
+  $('#weekview').insertAdjacentHTML('afterbegin','<div class="ck" id="ckbox"><div class="loading">Preparing the week from '+esc(label)+'…</div></div>');
+  var okDays=[], failDays=[], noSrcDays=[];
+  for(var i=0;i<wk.days.length;i++){ var d=wk.days[i]; if(!runsOn(d).length) continue; var sd=addDaysISO(d,offset);
+    var src=await GET_ROSTER(sd); if(!src||!src.roster){ noSrcDays.push(d); continue; }
+    var b=buildCopy(src.roster,sd,d);
+    var base=(tgt[i]&&tgt[i].roster)?(tgt[i].version||0):0;
+    var v=await putRoster(d,{shifts:b.shifts,tray:b.tray,shared:b.shared,crews:b.crews,learn:src.roster.learn||[],learnVeh:src.roster.learnVeh||[]},base);
+    if(v!=null) okDays.push(d); else failDays.push(d);
+  }
+  WEEKCACHE={}; var cb=$('#ckbox'); if(cb)cb.remove(); await renderWeek();
+  var S=function(a){return a.map(function(x){return shortDay(x);}).join(', ');};
+  if(failDays.length){
+    showCopyBanner(true, '⚠ Week copy only partly saved. SAVED to the roster: '+(okDays.length?S(okDays):'none')+'. NOT saved (connection?): '+S(failDays)+'. Those days are shown as unsaved — run Copy last week again to finish them.');
+    toast('⚠ '+failDays.length+' day'+(failDays.length!==1?'s':'')+' did not save — see the banner.');
+  } else {
+    showCopyBanner(false, '✓ Saved '+okDays.length+' day'+(okDays.length!==1?'s':'')+' to the roster from '+label+(noSrcDays.length?(' · '+noSrcDays.length+' had no saved source'):'')+'. These are saved now (not a draft) — open amber/red days to adjust, then Save any further changes.');
+    toast('Saved '+okDays.length+' day'+(okDays.length!==1?'s':'')+' from '+label);
+  }
+}
+async function checkWeek(){
+  var wkl=weeksList(), wk=wkl[CURWEEK]||wkl[0]; if(!wk) return;
+  var ex=$('#ckbox'); if(ex) ex.remove();
+  $('#weekview').insertAdjacentHTML('afterbegin','<div class="ck" id="ckbox"><div class="loading">Checking…</div></div>');
+  var recs=await Promise.all(wk.days.map(function(d){return fetchDayState(d);}));
+  var html='<h3>✓ Check the week — '+esc(shortDay(wk.mon))+' to '+esc(shortDay(wk.days[4]))+'</h3>', anyIss=false;
+  wk.days.forEach(function(d,i){ var due=runsOn(d); if(!due.length) return; var st=recs[i].state, iss=issuesOf(st,d,recs[i].sugg); var all=iss.red.concat(iss.amber);
+    if(!all.length){ html+='<div class="ckday"><b>'+esc(shortDay(d))+'</b> — <span class="ok">all clear</span></div>'; return; }
+    anyIss=true; html+='<div class="ckday"><b>'+esc(shortDay(d))+'</b><ul>'+iss.red.map(function(x){return '<li class="r">'+esc(x)+' <span class="jump" data-j="'+d+'">open</span></li>';}).join('')+iss.amber.map(function(x){return '<li class="a">'+esc(x)+' <span class="jump" data-j="'+d+'">open</span></li>';}).join('')+'</ul></div>';
+  });
+  if(!anyIss) html='<h3>✓ Check the week</h3><div class="ckday" style="color:#1a7a43;font-weight:700">Nothing missing or doubled up this week. Ready to finalise.</div>';
+  html+='<div style="margin-top:8px"><button class="btn ghost sm" id="ckclose">Close</button></div>';
+  $('#ckbox').innerHTML=html;
+  Array.prototype.forEach.call(document.querySelectorAll('[data-j]'),function(b){ b.onclick=function(){ showDay(b.dataset.j); }; });
+  var cc=$('#ckclose'); if(cc) cc.onclick=function(){ var b=$('#ckbox'); if(b)b.remove(); };
+}
+async function copyLastWeek(offset,label){
+  if(!DATE) return;
+  if((VERSION>0||DIRTY) && !confirm('Replace the current plan for '+shortDay(DATE)+' with '+label+", applied to THIS week's actual Zenkit jobs?\n\nYour current allocations for this day will be replaced.")) return;
+  var sd=addDaysISO(DATE,offset);
+  var src=await GET_ROSTER(sd);
+  if(!src||!src.roster){ toast('No saved roster for '+shortDay(sd)+' — keeping the current plan.'); return; }
+  var b=buildCopy(src.roster,sd,DATE);
+  STATE={shifts:b.shifts,tray:b.tray,shared:b.shared,crews:b.crews}; DIRTY=true; STATE._fromSaved=false;
+  CONF_RUN={}; CONF_VEH={}; (src.roster.learn||[]).forEach(function(e){if(e&&e.runKey&&e.who)CONF_RUN[e.runKey]=e.who;}); (src.roster.learnVeh||[]).forEach(function(e){if(e&&e.who&&e.veh)CONF_VEH[e.who]=e.veh;});
+  buildSuggestions(); migrateShared(); render();
+  toast('Copied '+label+' into an UNSAVED draft for '+shortDay(DATE)+' — '+b.carried+' run'+(b.carried!==1?'s':'')+' carried · '+b.tray.length+' unassigned. Press Save to keep it.');
+}
+function renderWorkload(){ var box=$('#workload'); if(!box||!STATE) return;
+  var wl=workloadOf(STATE,DATE), names=Object.keys(wl).sort(function(a,b){return wl[b].hours-wl[a].hours;});
+  if(!names.length){ box.innerHTML=''; return; }
+  var rows=names.map(function(n){ var o=wl[n], tg=hoursTag(o.hours);
+    return '<div class="wlrow"><span class="nm">'+esc(first(n))+'</span><span class="mt">'+o.moved+' moved</span><span class="mt">'+o.cleaned+' cleaned</span><span class="mt">~'+o.hours.toFixed(1)+'h</span><span class="tag '+tg.c+'">'+tg.t+'</span></div>';
+  }).join('');
+  box.innerHTML='<div class="wl"><h3>Workload — estimated · moved = In/Out bins · cleaned = Clean bins · hours are an estimate and <b>do not include driving time</b></h3>'+rows+'</div>';
+}
+function showDay(date){ if(date){ DATE=date; var dp=$('#date'); if(dp)dp.value=date; } $('#weekview').style.display='none'; $('#dayview').style.display=''; var tw=$('#tabWeek'),td=$('#tabDay'); if(tw)tw.classList.remove('on'); if(td)td.classList.add('on'); loadDay(); }
+function showWeek(){ WEEKCACHE={}; $('#dayview').style.display='none'; $('#weekview').style.display=''; var tw=$('#tabWeek'),td=$('#tabDay'); if(td)td.classList.remove('on'); if(tw)tw.classList.add('on'); renderWeek(); }
+function initViews(){
+  var cw=$('#copyweek'); if(cw) cw.onclick=function(){ copyLastWeek(-7,'last week ('+(rotationOf(addDaysISO(DATE,-7))==='W1'?'Week 1':'Week 2')+')'); };
+  var cwf=$('#copyfort'); if(cwf) cwf.onclick=function(){ copyLastWeek(-14,'the same fortnight (14 days ago)'); };
+  var tw=$('#tabWeek'); if(tw) tw.onclick=function(){ showWeek(); };
+  var td=$('#tabDay'); if(td) td.onclick=function(){ showDay(); };
+  var ck=$('#checkWeek'); if(ck) ck.onclick=function(){ checkWeek(); };
+  var wl=weeksList(), tmon=mondayOf(isoToday()); CURWEEK=0; wl.forEach(function(w,i){ if(w.mon===tmon) CURWEEK=i; });
+  showWeek();
+}
+/* ===================== PHASE 2 — A) START/FINISH TIMES + FIT CHECK, B) DRAG REORDER =====================
+   A stores a window per employee in STATE.times (auto-saved). Source priority: Wes override > real Deputy
+   rostered time (when the feed/endpoint provides one) > fitted around Blake's mowing window > clearly-labelled
+   default. The fit check reuses calibrated workload hours and NEVER promises completion: driving is excluded
+   and the wording says so. Hours split across everyone on a shared run (workloadOf already does this).
+   B reorders the runs array (not individual bins — the planner holds no per-bin list); the move menu stays. */
+function t2m(s){ if(s==null) return null; s=String(s).trim().toLowerCase(); if(!s) return null;
+  var ap=null; if(/am$/.test(s)){ap='a';s=s.replace(/am$/,'');} else if(/pm$/.test(s)){ap='p';s=s.replace(/pm$/,'');}
+  s=s.trim(); var p=s.split(':'); var h=parseInt(p[0],10); var mi=p[1]?parseInt(p[1],10):0; if(isNaN(h))return null; if(isNaN(mi))mi=0;
+  if(ap==='p'&&h<12)h+=12; if(ap==='a'&&h===12)h=0; return h*60+mi; }
+function m2hhmm(m){ if(m==null)return''; m=((m%1440)+1440)%1440; var h=Math.floor(m/60),mi=m%60; return (h<10?'0':'')+h+':'+(mi<10?'0':'')+mi; }
+function m2disp(m){ if(m==null)return''; m=((m%1440)+1440)%1440; var h=Math.floor(m/60),mi=m%60; var ap=h>=12?'pm':'am'; var hh=h%12; if(hh===0)hh=12; return hh+(mi?':'+(mi<10?'0':'')+mi:'')+ap; }
+var DEF_START=7*60, DEF_FIN=15*60+30; // 7:00am–3:30pm standard bins day (default, NOT confirmed Deputy data)
+// --- real Deputy bins rostered times (read-only). Lit up automatically when the feed/endpoint provides them.
+// Inert and harmless until that source exists (a 404 just leaves it empty).
+var BINS_TIMES={}, BINS_TIMES_WEEK=null;
+async function ensureBinsTimes(date){ if(!date) return; var wk=mondayOf(date); if(BINS_TIMES_WEEK===wk) return; BINS_TIMES_WEEK=wk; BINS_TIMES={};
+  try{ var r=await fetch('/api/bins-roster-times?week='+wk,{cache:'no-store'}); if(r.ok){ var j=await r.json(); if(j&&j.ok&&j.days) BINS_TIMES=j.days; } }catch(e){} }
+function deputyTimeFor(who,date){ var day=BINS_TIMES&&BINS_TIMES[date]; if(!day) return null; var e=day[who]||day[first(who)]; if(!e) return null;
+  var s=t2m(e.start), f=t2m(e.finish!=null?e.finish:e.end); if(s==null||f==null) return null; return {start:s,finish:f,conf:e.confirmed!==false}; }
+function mowWindowFor(who){ try{ if(typeof mowCommitForDate!=='function')return null; var c=mowCommitForDate(); if(!c||!c.employees)return null;
+  var k=first(who||'').toLowerCase(); var e=c.employees.filter(function(x){return first(x.name||'').toLowerCase()===k;})[0]; if(!e)return null;
+  return {start:t2m(e.start),end:t2m(e.end),part:!!e.part,conf:e.timingConfirmed!==false}; }catch(_){return null;} }
+function resolveWin(who){ STATE.times=STATE.times||{}; var saved=STATE.times[who];
+  if(saved&&saved.src==='wes'&&saved.start!=null&&saved.finish!=null) return {start:saved.start,finish:saved.finish,src:'wes'};
+  var dp=deputyTimeFor(who,DATE);
+  if(dp) return {start:dp.start,finish:dp.finish,src:'deputy',conf:dp.conf};
+  var mw=mowWindowFor(who);
+  if(mw&&mw.part&&mw.start!=null&&mw.end!=null){
+    if(mw.start<=DEF_START+30) return {start:mw.end,finish:Math.max(mw.end+60,DEF_FIN),src:'mow',note:'after mowing '+m2disp(mw.start)+'–'+m2disp(mw.end)+(mw.conf?'':' (unconfirmed)')};
+    return {start:DEF_START,finish:mw.start,src:'mow',note:'before mowing '+m2disp(mw.start)+'–'+m2disp(mw.end)+(mw.conf?'':' (unconfirmed)')};
+  }
+  return {start:DEF_START,finish:DEF_FIN,src:'default'};
+}
+// Fit check — deliberately never promises completion; driving is excluded and the wording makes that explicit.
+function fitOf(winH,workH){ var sp=winH-workH;
+  if(workH<=0) return {c:'ok',t:'no work allocated yet'};
+  if(sp<-0.05) return {c:'over',t:"won't fit — ~"+workH.toFixed(1)+'h of work in a '+winH.toFixed(1)+'h window · ~'+(-sp).toFixed(1)+'h over before any driving'};
+  if(sp<1.0)  return {c:'full',t:'tight — ~'+workH.toFixed(1)+'h work in '+winH.toFixed(1)+'h · little room once driving is added'};
+  return {c:'ok',t:'likely fits — ~'+workH.toFixed(1)+'h work, ~'+sp.toFixed(1)+'h spare before driving'};
+}
+function renderTimes(){ if(!STATE||!STATE.shifts) return; STATE.times=STATE.times||{};
+  var cards=document.querySelectorAll('#cards .card'); if(!cards.length) return;
+  var wl=workloadOf(STATE,DATE);
+  STATE.shifts.forEach(function(s,si){ var card=cards[si]; if(!card||card.querySelector('.timebar')) return; var who=s.who; if(!who) return;
+    var win=resolveWin(who); var winH=Math.max(0,(win.finish-win.start)/60); var workH=(wl[who]&&wl[who].hours)||0; var fit=fitOf(winH,workH);
+    var srcTag = win.src==='wes' ? '<span class="tsrc wes">set by Wes</span>'
+      : win.src==='deputy' ? '<span class="tsrc dep" title="Rostered start/finish from Deputy">rostered · Deputy'+(win.conf===false?' (unconfirmed)':'')+'</span>'
+      : win.src==='mow' ? '<span class="tsrc mow" title="Fitted around Blake&#39;s mowing commitment (Deputy)">'+esc(win.note||'around mowing')+' · from Deputy</span>'
+      : '<span class="tsrc def" title="A standard shift as a starting point — not pulled from Deputy">default shift · not confirmed</span>';
+    var html='<div class="timebar">'+
+      '<span class="tlab">⏱</span>'+
+      '<input type="time" class="tin" data-tf="start|'+si+'" value="'+m2hhmm(win.start)+'">'+
+      '<span class="tsep">→ by</span>'+
+      '<input type="time" class="tin" data-tf="finish|'+si+'" value="'+m2hhmm(win.finish)+'">'+
+      srcTag+
+      '<div class="fit '+fit.c+'">'+esc(fit.t)+'</div></div>';
+    var head=card.querySelector('.chead'); if(head) head.insertAdjacentHTML('afterend',html); else card.insertAdjacentHTML('afterbegin',html);
+  });
+  document.querySelectorAll('.timebar .tin').forEach(function(inp){
+    inp.onclick=function(e){e.stopPropagation();};
+    inp.onchange=function(){ var pr=inp.dataset.tf.split('|'); var field=pr[0], si=+pr[1]; var who=STATE.shifts[si]&&STATE.shifts[si].who; if(!who)return;
+      var cur=resolveWin(who); STATE.times=STATE.times||{}; var rec=STATE.times[who]||{}; if(rec.start==null)rec.start=cur.start; if(rec.finish==null)rec.finish=cur.finish;
+      var v=t2m(inp.value); if(v==null)return; if(field==='start')rec.start=v; else rec.finish=v; rec.src='wes'; STATE.times[who]=rec; DIRTY=true; render(); };
+  });
+}
+// ---- B: drag to reorder runs within a card, or drag onto another card to move ----
+var DRAG=null;
+function wireDrag(){ if(!STATE||!STATE.shifts) return; var cards=document.querySelectorAll('#cards .card');
+  STATE.shifts.forEach(function(s,si){ var card=cards[si]; if(!card) return;
+    card.querySelectorAll('.runs .job').forEach(function(job){ var mv=job.querySelector('[data-mv]'); if(!mv) return; var id=mv.dataset.mv.split('|')[1];
+      job.setAttribute('draggable','true');
+      if(!job.querySelector('.dgrip')) job.insertAdjacentHTML('afterbegin','<span class="dgrip" title="Drag to reorder, or onto another person to move">⠿</span>');
+      job.addEventListener('dragstart',function(e){ DRAG={si:si,id:id}; job.classList.add('dragging'); try{e.dataTransfer.setData('text/plain',id);e.dataTransfer.effectAllowed='move';}catch(_){ } });
+      job.addEventListener('dragend',function(){ DRAG=null; document.querySelectorAll('.dragging,.dover').forEach(function(x){x.classList.remove('dragging','dover');}); });
+      job.addEventListener('dragover',function(e){ if(!DRAG)return; e.preventDefault(); job.classList.add('dover'); try{e.dataTransfer.dropEffect='move';}catch(_){ } });
+      job.addEventListener('dragleave',function(){ job.classList.remove('dover'); });
+      job.addEventListener('drop',function(e){ if(!DRAG)return; e.preventDefault(); e.stopPropagation(); dropOnJob(si,id); });
+    });
+    card.addEventListener('dragover',function(e){ if(!DRAG)return; e.preventDefault(); card.classList.add('dover'); try{e.dataTransfer.dropEffect='move';}catch(_){ } });
+    card.addEventListener('dragleave',function(e){ if(e.target===card) card.classList.remove('dover'); });
+    card.addEventListener('drop',function(e){ if(!DRAG)return; e.preventDefault(); dropOnCard(si); });
+  });
+}
+function dropOnJob(targetSi,targetId){ var d=DRAG; DRAG=null; if(!d)return; if(d.id===targetId&&d.si===targetSi)return;
+  if(d.si===targetSi){ var runs=STATE.shifts[targetSi].runs; var from=runs.indexOf(d.id), to=runs.indexOf(targetId); if(from<0||to<0)return; runs.splice(from,1); runs.splice(to,0,d.id); DIRTY=true; render(); return; }
+  moveRunBetween(d.si,targetSi,d.id,targetId); }
+function dropOnCard(targetSi){ var d=DRAG; DRAG=null; if(!d)return; if(d.si===targetSi)return; moveRunBetween(d.si,targetSi,d.id,null); }
+function moveRunBetween(fromSi,toSi,id,beforeId){ var src=STATE.shifts[fromSi], dst=STATE.shifts[toSi]; if(!src||!dst)return;
+  src.runs=src.runs.filter(function(x){return x!==id;});
+  if(beforeId!=null){ var ti=dst.runs.indexOf(beforeId); if(ti<0)dst.runs.push(id); else dst.runs.splice(ti,0,id); } else dst.runs.push(id);
+  if(typeof confirmRunOwner==='function') confirmRunOwner(id);
+  DIRTY=true; render();
+}
+// Load Deputy bins times for the week when a day opens, then re-render so real times show.
+var _origLoadDay=loadDay; loadDay=async function(){ var rv=await _origLoadDay.apply(this,arguments); try{ await ensureBinsTimes(DATE); render(); }catch(e){} return rv; };
+var _origRender=render; render=function(){ _origRender(); try{ renderWorkload(); }catch(e){} try{ renderTimes(); }catch(e){} try{ wireDrag(); }catch(e){} };
+
+
+/* ===================== PHASE 4 — AREA/DENSITY-AWARE WORKLOAD (review only) =====================
+   Flat per-bin rates over-estimated dense areas (Manly) and under-estimated spread ones. We keep the model's
+   existing per-run total (driving counted ONCE per run, exactly as before — no new double-count) and apply a
+   bounded density TILT so dense runs read lower and spread runs higher, NORMALISED so whole-day totals still
+   match the 26-week measured Deputy hours. Estimates, never measured per-run times. Driving shown separately. */
+var DENS_BASE=0.483;      // existing day-total-anchored factor (unchanged overall level)
+var DENS_MEAN=50, DENS_SLOPE=0.30, DENS_LO=0.75, DENS_HI=1.25;   // bounded ±25% density tilt
+function densTilt(d){ if(d==null) return 1; return Math.max(DENS_LO,Math.min(DENS_HI,1-DENS_SLOPE*(d-DENS_MEAN)/DENS_MEAN)); }
+var _densIdx=null, _densMeanTilt=null;
+function densIdx(){ if(_densIdx) return _densIdx; _densIdx={}; var sw=0,swt=0;
+  (FEED.runs||[]).forEach(function(r){ if(r&&r.shortId&&r.est){ var on=(r.est.svcMin||0)+(r.est.walkMin||0),dr=r.est.driveMin||0; var ph=(on+dr)/60;
+    _densIdx[r.shortId]={onMin:on,driveMin:dr,dens:r.est.densityPct,bins:r.bins,ph:ph}; sw+=ph; swt+=ph*densTilt(r.est.densityPct); } });
+  _densMeanTilt = sw>0 ? swt/sw : 1;   // ph-weighted mean tilt -> normalise so overall day totals are preserved
+  return _densIdx; }
+function densMeanTilt(){ densIdx(); return _densMeanTilt||1; }
+function densEst(run){ if(!run) return null; var idx=densIdx(); var pid=run._zoneOf||run.id; var e=idx[pid]; if(!e) return null;
+  var scale=1; if(run._zoneOf){ scale = e.bins>0 ? ((run.bins||0)/e.bins) : 1; }
+  return {onMin:e.onMin*scale, driveMin:e.driveMin*scale, dens:e.dens, ph:e.ph*scale}; }
+// TOTAL calibrated hours for a run: model total x base x (density tilt / mean tilt). Driving unchanged in share.
+function runHours(run){ var e=densEst(run); if(!e) return (run&&run.ph?run.ph:0)*DENS_BASE; return e.ph*DENS_BASE*(densTilt(e.dens)/densMeanTilt()); }
+function runDriveHours(run){ var e=densEst(run); if(!e) return 0; var tot=e.ph||0; var df=tot>0?(e.driveMin/60)/tot:0; return runHours(run)*df; }
+function densConf(run){ var e=densEst(run); if(!e) return 'est'; if(e.dens>=85||e.dens<=12) return 'low'; return 'est'; }
+// Per-area depot round-trip estimate = the smallest run's drive in that area (tightest cluster ~ just the depot hop).
+// Used to strip phantom extra depot trips when one person does several runs (one vehicle = one trip out-and-back).
+var _areaDRT=null;
+function areaDepotRT(){ if(_areaDRT) return _areaDRT; _areaDRT={};
+  (FEED.runs||[]).forEach(function(r){ if(r&&r.est){ var a=r.area||'?'; var d=r.est.driveMin||0; if(_areaDRT[a]==null||d<_areaDRT[a]) _areaDRT[a]=d; } }); return _areaDRT; }
+workloadOf=function(state,date){ var out={};
+  function row(e){ return out[e]=out[e]||{moved:0,cleaned:0,bins:0,hours:0,drive:0,onsite:0,runs:0,conf:'est'}; }
+  var ad=areaDepotRT();
+  // Driving is a property of the VEHICLE/CREW, not the person: one depot round-trip per vehicle per day,
+  // plus the driving between stops on each of that vehicle's runs. People sharing a vehicle share the one trip.
+  var vehRuns={}, vehCrew={};
+  function vkey(veh,who){ return (veh&&(''+veh).trim())?('v:'+veh):('solo:'+who); }
+  function perRun(r){ var de=densEst(r); if(!de) return null; var tf=densTilt(de.dens)/densMeanTilt();
+    var onC=(de.onMin/60)*DENS_BASE*tf, drC=(de.driveMin/60)*DENS_BASE*tf;
+    var depFrac=de.driveMin>0?Math.min(1,(ad[r.area]||0)/de.driveMin):0;   // share of this run's drive that is the depot hop
+    return {onC:onC, drFull:drC, drInt:drC*(1-depFrac)}; }
+  function noteVeh(veh,who,r,pr){ var vk=vkey(veh,who); (vehCrew[vk]=vehCrew[vk]||{})[who]=1;
+    var vr=vehRuns[vk]=vehRuns[vk]||{}; if(!vr[r.id]) vr[r.id]={drFull:pr.drFull,drInt:pr.drInt}; }
+  // Pass 1 — on-site person-hours (split across the crew on each run) + collect each vehicle's runs & crew.
+  (state.shifts||[]).forEach(function(s){ if(!s.who) return; var o=row(s.who);
+    (s.runs||[]).forEach(function(id){ var r=runByIdOn(date,id); if(!r) return; o.runs++;
+      var share=Math.max(1,runPeople(state,id).length);
+      o.moved+=isMoved(r)?(r.bins||0):0; o.cleaned+=isClean(r)?(r.bins||0):0; o.bins+=(r.bins||0);
+      var pr=perRun(r); if(pr){ o.onsite+=pr.onC/share; noteVeh(s.veh,s.who,r,pr); } if(densConf(r)==='low')o.conf='low'; }); });
+  var m=state.shared||{}; Object.keys(m).forEach(function(id){ var r=runByIdOn(date,id); if(!r) return; var share=Math.max(1,runPeople(state,id).length); var pr=perRun(r);
+    (m[id]||[]).forEach(function(h){ if(!h.emp) return; var lead=false; (state.shifts||[]).forEach(function(s){ if(s.who===h.emp&&(s.runs||[]).indexOf(id)>=0) lead=true; }); if(lead) return;
+      var o=row(h.emp); o.runs++; if(pr){ o.onsite+=pr.onC/share; noteVeh(h.veh,h.emp,r,pr); } var part=Math.round((r.bins||0)/share); o.bins+=part; if(isMoved(r))o.moved+=part; else if(isClean(r))o.cleaned+=part; if(densConf(r)==='low')o.conf='low'; }); });
+  // Pass 2 — ONE depot round-trip per VEHICLE/crew (longest run keeps its full trip; the rest contribute only
+  // their between-stop driving). Phantom extra depot trips are DROPPED, not redistributed — the day total is
+  // allowed to fall rather than be forced to match Deputy. The vehicle's driving is split across its crew.
+  Object.keys(vehRuns).forEach(function(vk){ var rs=[]; var vr=vehRuns[vk]; Object.keys(vr).forEach(function(k){ rs.push(vr[k]); });
+    if(!rs.length) return; rs.sort(function(a,b){return b.drFull-a.drFull;});
+    var D=rs[0].drFull; for(var i=1;i<rs.length;i++) D+=rs[i].drInt;
+    var crew=Object.keys(vehCrew[vk]||{}); var cs=Math.max(1,crew.length);
+    crew.forEach(function(p){ var o=out[p]; if(o) o.drive+=D/cs; }); });
+  Object.keys(out).forEach(function(e){ var o=out[e]; o.hours=o.onsite+o.drive; });
+  return out;
+};
+if(typeof renderWorkload==='function'){ renderWorkload=function(){ var box=$('#workload'); if(!box||!STATE) return;
+  var wl=workloadOf(STATE,DATE), names=Object.keys(wl).sort(function(a,b){return wl[b].hours-wl[a].hours;});
+  if(!names.length){ box.innerHTML=''; return; }
+  var rows=names.map(function(n){ var o=wl[n], tg=hoursTag(o.hours);
+    return '<div class="wlrow"><span class="nm">'+esc(first(n))+'</span><span class="mt">'+o.moved+' moved</span><span class="mt">'+o.cleaned+' cleaned</span><span class="mt">~'+o.hours.toFixed(1)+'h</span><span class="mt" style="color:#8a98a0" title="Driving counts ONE round-trip to the depot per vehicle/crew per day (plus moving between stops), not one trip per run or per person. People sharing a vehicle share the one trip. An estimate.">incl ~'+o.drive.toFixed(1)+'h driving</span><span class="tag '+tg.c+'">'+tg.t+'</span>'+(o.conf==='low'?'<span class="tag light" title="Very dense/spread area — estimate less certain">rough</span>':'')+'</div>';
+  }).join('');
+  box.innerHTML='<div class="wl"><h3>Workload — <b>area-calibrated estimate</b> · person-hours incl driving (one depot trip per vehicle/day, shown separately) · an estimate, not a measured time</h3>'+rows+'</div>';
+}; }
+if(typeof fitOf==='function'){ fitOf=function(winH,workH){ var sp=winH-workH;
+  if(workH<=0) return {c:'ok',t:'no work allocated yet'};
+  if(sp<-0.05) return {c:'over',t:'likely over — ~'+workH.toFixed(1)+'h work (incl driving) in a '+winH.toFixed(1)+'h window · ~'+(-sp).toFixed(1)+'h over (estimate)'};
+  if(sp<1.0)  return {c:'full',t:'tight — ~'+workH.toFixed(1)+'h work (incl driving) in '+winH.toFixed(1)+'h window (estimate)'};
+  return {c:'ok',t:'should fit — ~'+workH.toFixed(1)+'h work (incl driving), ~'+sp.toFixed(1)+'h spare (estimate)'};
+}; }
+var _d2Load=(typeof loadDay!=='undefined')?loadDay:null;
+if(_d2Load){ loadDay=async function(){ _densIdx=null;_densMeanTilt=null; return await _d2Load.apply(this,arguments); }; }
+
+/* ============ CRASH-SAFE LOCAL DRAFTS — whole week, survives logout / refresh / tab close ============
+   Autosaves every edited day to THIS browser (localStorage), per signed-in user + day. Never writes to the
+   server or Deputy on its own. On return it surfaces EVERY day with unsaved changes (not just the open one)
+   and lets you restore each; a restored draft keeps its ORIGINAL base version so the server's concurrency
+   guard rejects it if someone saved a newer roster meanwhile (no silent overwrite). Cleared on a real Save. */
+var DRAFT_USER='anon';
+var _userReady=(function(){ try{ return fetch('/api/me',{cache:'no-store'}).then(function(r){return r.ok?r.json():null;}).then(function(j){ if(j&&j.email) DRAFT_USER=j.email; }).catch(function(){}); }catch(e){ return Promise.resolve(); } })();
+function draftPrefix(){ return 'mbroster:'+(IS_PREVIEW?'rev':'live')+':'+DRAFT_USER+':'; }
+function draftKey(date){ return draftPrefix()+(date||DATE); }
+function writeDraft(){ try{ if(!STATE||!DATE||!DIRTY) return; localStorage.setItem(draftKey(DATE), JSON.stringify({v:1,user:DRAFT_USER,date:DATE,base:VERSION,ts:Date.now(),roster:STATE})); renderPendingBanner(); }catch(e){} }
+function clearDraft(date){ try{ localStorage.removeItem(draftKey(date||DATE)); renderPendingBanner(); }catch(e){} }
+function readDraft(date){ try{ var s=localStorage.getItem(draftKey(date)); if(!s) return null; var r=JSON.parse(s); return (r&&r.roster)?r:null; }catch(e){ return null; } }
+function allDrafts(){ var p=draftPrefix(), out=[]; try{ for(var i=0;i<localStorage.length;i++){ var k=localStorage.key(i); if(k&&k.indexOf(p)===0){ try{ var r=JSON.parse(localStorage.getItem(k)); if(r&&r.roster&&r.date) out.push(r); }catch(e){} } } }catch(e){} out.sort(function(a,b){return a.date<b.date?-1:(a.date>b.date?1:0);}); return out; }
+var _draftT=null; function scheduleDraft(){ if(_draftT) return; _draftT=setTimeout(function(){ _draftT=null; writeDraft(); }, 1000); }
+function draftAgo(ts){ var s=Math.max(0,Math.round((Date.now()-ts)/1000)); if(s<60) return s+'s ago'; var m=Math.round(s/60); if(m<60) return m+' min ago'; var h=Math.round(m/60); return h+(h===1?' hr ago':' hrs ago'); }
+function renderPendingBanner(){
+  var ds; try{ ds=allDrafts(); }catch(e){ ds=[]; }
+  var bar=document.getElementById('pendingbar');
+  if(!ds.length){ if(bar) bar.remove(); return; }
+  var host=document.querySelector('.wrap')||document.body;
+  if(!bar){ bar=document.createElement('div'); bar.id='pendingbar'; bar.className='pendingbar'; host.insertBefore(bar, host.firstChild); }
+  var chips=ds.map(function(r){ var lbl; try{ lbl=shortDay(r.date); }catch(e){ lbl=r.date; } return '<button class="pchip" data-d="'+r.date+'">'+esc(lbl)+'</button>'; }).join(' ');
+  bar.innerHTML='<b>Unsaved changes on this browser</b> — '+ds.length+' day'+(ds.length>1?'s':'')+': '+chips+' <button class="btn ghost sm" id="pendDiscardAll">Discard all</button> <span class="sub">Open each day to review &amp; restore, then Save.</span>';
+  Array.prototype.forEach.call(bar.querySelectorAll('.pchip'),function(b){ b.onclick=function(){ try{ showDay(b.getAttribute('data-d')); }catch(e){} }; });
+  var da=document.getElementById('pendDiscardAll'); if(da) da.onclick=function(){ if(confirm('Discard ALL unsaved drafts on this browser for every day?')){ ds.forEach(function(r){ try{ localStorage.removeItem(draftKey(r.date)); }catch(e){} }); renderPendingBanner(); try{ toast('Discarded all unsaved drafts'); }catch(e){} } };
+}
+function offerDraftRestore(){
+  var d=readDraft(DATE); if(!d) return;
+  try{ if(JSON.stringify(d.roster)===JSON.stringify(STATE)){ clearDraft(DATE); return; } }catch(e){}
+  var newer=(VERSION>0 && (d.base||0) < VERSION);
+  var host=document.getElementById('dayview')||document.body;
+  var bar=document.getElementById('draftbar'); if(!bar){ bar=document.createElement('div'); bar.id='draftbar'; host.insertBefore(bar, host.firstChild); }
+  bar.className='draftbar'+(newer?' warn':'');
+  bar.innerHTML='<b>Unsaved changes found</b> from '+draftAgo(d.ts)+' on this browser for '+esc(DATE)+'.'+
+    (newer?' <span class="warnmsg">⚠ Someone saved a newer roster (now v'+VERSION+') after your draft began. If you restore and Save, the app will stop you with a conflict so you can merge — it will not silently overwrite their version.</span>':'')+
+    ' <button class="btn sm" id="draftRestore">Restore my unsaved changes</button> <button class="btn ghost sm" id="draftDiscard">Discard</button>';
+  document.getElementById('draftRestore').onclick=function(){ STATE=d.roster; STATE.shifts=STATE.shifts||[]; STATE.tray=STATE.tray||[]; STATE.shared=STATE.shared||{}; VERSION=(d.base||0); DIRTY=true; bar.remove(); render(); toast('Restored your unsaved changes — review, then press Save'); };
+  document.getElementById('draftDiscard').onclick=function(){ clearDraft(DATE); bar.remove(); toast('Discarded the unsaved draft'); };
+}
+window.addEventListener('beforeunload', function(){ writeDraft(); });
+document.addEventListener('visibilitychange', function(){ if(document.visibilityState==='hidden') writeDraft(); });
+var _adRender=render; render=function(){ _adRender.apply(this,arguments); try{ if(DIRTY) scheduleDraft(); }catch(e){} };
+var _adShowDay=(typeof showDay!=='undefined')?showDay:null;
+if(_adShowDay){ showDay=function(){ try{ if(window.DIRTY) writeDraft(); }catch(e){} return _adShowDay.apply(this,arguments); }; }  // save the day you're leaving BEFORE switching
+var _adLoad=loadDay; loadDay=async function(){ try{ await _userReady; }catch(e){} var r=await _adLoad.apply(this,arguments); try{ offerDraftRestore(); }catch(e){} try{ renderPendingBanner(); }catch(e){} return r; };
+try{ _userReady.then(function(){ setTimeout(function(){ try{ renderPendingBanner(); }catch(e){} }, 600); }); }catch(e){}
+(function(){ var c=document.getElementById('envchip'); if(c && IS_PREVIEW){ c.textContent='PREVIEW'; } })();
+
 boot();
 // Operations Hub: warn before leaving with unsaved changes.
 (function(){var h=document.getElementById('opsHub');if(h)h.addEventListener('click',function(e){if(typeof DIRTY!=='undefined'&&DIRTY&&!confirm('You have unsaved changes to this roster. Leave and lose them?'))e.preventDefault();});})();
